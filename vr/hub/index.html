@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Le Hub · Horizon Ouvert</title>
+    <meta name="description" content="Le Hub d'Horizon Ouvert : une tour de contrôle calme, avec des portails vers les salles." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- A-Frame : WebXR dans le navigateur, sur Quest comme sur ordinateur. Version figée. -->
+    <script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
+    <style>
+      html, body { margin: 0; height: 100%; background: #10151f; }
+      #aide {
+        position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: 340px;
+        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #f3efe6;
+        background: rgba(16, 21, 31, 0.78); border-radius: 10px; padding: 10px 12px;
+      }
+      #aide b { color: #e8b86d; }
+      .a-enter-vr-button { right: 16px; bottom: 16px; }
+    </style>
+  </head>
+  <body>
+    <div id="aide">
+      <b>Le Hub</b> · Fais glisser pour regarder autour de toi, clique sur un portail pour entrer.
+      Sur le casque : bouton <b>VR</b> en bas à droite, puis vise avec la manette et appuie sur la gâchette.
+    </div>
+
+    <a-scene
+      renderer="colorManagement: true; antialias: true; logarithmicDepthBuffer: false"
+      vr-mode-ui="enabled: true"
+      loading-screen="dotsColor: #e8b86d; backgroundColor: #10151f"
+      background="color: #10151f"
+    >
+      <a-entity id="lumieres">
+        <a-entity light="type: ambient; color: #c9d3e6; intensity: 0.7"></a-entity>
+        <a-entity light="type: directional; color: #ffe2b8; intensity: 0.8" position="-3 6 -4"></a-entity>
+      </a-entity>
+
+      <!-- Le corps de la personne : on bouge le « rig » pour changer de salle. -->
+      <a-entity id="rig" position="0 0 0">
+        <a-entity id="camera" camera="near: 0.05" look-controls="magicWindowTrackingEnabled: false" position="0 1.6 0"
+          cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cliquable">
+          <a-entity id="voile" geometry="primitive: sphere; radius: 0.4" visible="false"
+            material="color: #10151f; side: back; transparent: true; opacity: 0; depthTest: false; shader: flat"></a-entity>
+        </a-entity>
+        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable; far: 20; lineColor: #e8b86d; lineOpacity: 0.7"></a-entity>
+        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable; far: 20; lineColor: #e8b86d; lineOpacity: 0.7"></a-entity>
+      </a-entity>
+
+      <!-- Les salles sont construites par hub.js -->
+      <a-entity id="salles"></a-entity>
+    </a-scene>
+
+    <script src="/hub/savoirs.js"></script>
+    <script src="/hub/hub.js"></script>
+  </body>
+</html>

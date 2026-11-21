@@ -51,3 +51,13 @@ node scripts/import-routine-tracker.mjs --user <ton-uuid> > import.sql   # API d
 ```
 
 Colle ensuite `import.sql` dans l'éditeur SQL de Supabase. Rejouable sans doublon. Importe poids, patrimoine et journal spirituel ; le patrimoine remplace la générosité (3 indicateurs au plus par domaine).
+
+## Le Hub (VR, prototype)
+
+Une tour de contrôle calme, avec des portails vers les salles. Page WebXR (A-Frame) servie telle quelle depuis `vr/hub/` (déclaré dans `nitro.publicAssets`), jouable dans le navigateur d'un Quest comme sur ordinateur, sans store.
+
+- Ouvrir `https://<projet>.pages.dev/hub/` (ou `http://localhost:3000/hub/` en local). Sur le casque : bouton **VR** en bas à droite, viser avec la manette, gâchette pour entrer dans un portail.
+- `#actualites` ou `#test` à la fin de l'adresse ouvre directement une salle.
+- **Actualités** : `/api/actualites` lit des flux RSS publics (franceinfo, Le Monde, RFI, Courrier international, The Conversation, Le Monde Sciences), garde 3 titres par rubrique (France, Monde, Comprendre) et les met en cache 30 minutes. Pas de défilement infini : 9 titres, c'est assez.
+- **Apprendre** : faire le point sur sa culture générale. Séries de 12 questions (banque dans `vr/hub/savoirs.js` : 6 domaines × 3 niveaux, chaque question avec son explication), carte « où j'en suis » par domaine sans note globale, questions ratées reprises en premier à la visite suivante, un « savoir du jour ». Pour ajouter une question : une ligne dans `savoirs.js`, avec un `id` nouveau qui ne changera plus.
+- Le Hub n'appelle pas Supabase : l'historique d'Apprendre reste dans le navigateur du casque (`localStorage`), et n'est jamais réécrit s'il n'a pas pu être lu.
