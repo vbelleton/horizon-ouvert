@@ -1,7 +1,7 @@
 import { SOURCES, choisir, lireFlux, type Nouvelle, type Rubrique } from '../utils/flux'
 
 // Les nouvelles du Hub : 3 rubriques, jusqu'à 10 titres chacune, relues au plus toutes les
-// 30 minutes. Les flux sont lus ici (et non dans le navigateur) parce que les
+// 10 minutes. Les flux sont lus ici (et non dans le navigateur) parce que les
 // sites de presse n'autorisent pas la lecture directe depuis une autre page.
 
 // Le Hub n'en montre que 3 par rubrique, mais il en garde d'autres en réserve
@@ -43,7 +43,7 @@ const journal = defineCachedFunction(async (): Promise<Journal> => {
     })),
   }
 }, {
-  maxAge: 30 * 60,
+  maxAge: 10 * 60, // des nouvelles fraîches, sans interroger les journaux à chaque visite
   name: 'actualites',
   getKey: () => 'hub',
   // Ne garde pas en cache une lecture où toutes les sources étaient muettes.

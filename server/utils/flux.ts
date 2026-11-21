@@ -18,6 +18,8 @@ export type Nouvelle = {
   lien: string
   source: string
   publie: string | null // ISO 8601, ou null si le flux ne donne pas de date
+  texte: string | null // le texte plus long que certains flux publient (lecture dans le casque)
+  video: string | null // lien vers une vidéo, quand le flux en annonce une
 }
 
 // Sources gratuites, francophones, sans compte. Deux par rubrique : si l'une
@@ -33,6 +35,7 @@ export const SOURCES: Source[] = [
 
 export const PAR_RUBRIQUE = 3
 const RESUME_MAX = 420
+const TEXTE_MAX = 3000
 
 const ENTITES: Record<string, string> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
@@ -92,6 +95,22 @@ function couper(texte: string, max: number): string {
   return `${coupe.slice(0, espace > max * 0.6 ? espace : max).trimEnd()}…`
 }
 
+// Une vidéo annoncée par le flux : pièce jointe (enclosure, media:content) de
+// type vidéo, ou article qui est lui-même une vidéo YouTube.
+export function videoDe(bloc: string, lien: string): string | null {
+  for (const m of bloc.matchAll(/<(?:enclosure|media:content)\b([^>]*)>/gi)) {
+    const attrs = m[1]!
+    const url = attrs.match(/url\s*=\s*"([^"]+)"/i)?.[1]
+    const type = attrs.match(/type\s*=\s*"([^"]+)"/i)?.[1] ?? ''
+    const medium = attrs.match(/medium\s*=\s*"([^"]+)"/i)?.[1] ?? ''
+    if (url && /^https:\/\//.test(url) && (type.startsWith('video/') || medium === 'video' || /\.(mp4|webm)(\?|$)/i.test(url))) {
+      return decoderEntites(url)
+    }
+  }
+  if (/^https:\/\/(www\.)?(youtube\.com\/watch|youtu\.be\/)/.test(lien)) return lien
+  return null
+}
+
 // Lit un flux RSS 2.0 ou Atom et renvoie ses articles, dans l'ordre du flux.
 export function lireFlux(xml: string, source: string): Nouvelle[] {
   const blocs = [...xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
@@ -105,9 +124,13 @@ export function lireFlux(xml: string, source: string): Nouvelle[] {
     const resume = texteBrut(
       balise(bloc!, 'description') ?? balise(bloc!, 'summary') ?? balise(bloc!, 'content') ?? '',
     )
+    // Texte long : content:encoded (RSS) ou content (Atom), s'il dit plus que le résumé.
+    const long = texteBrut(balise(bloc!, 'content:encoded') ?? (type!.toLowerCase() === 'entry' ? balise(bloc!, 'content') ?? '' : ''))
     nouvelles.push({
       titre,
       resume: couper(resume, RESUME_MAX),
+      texte: long.length > resume.length + 80 ? couper(long, TEXTE_MAX) : null,
+      video: videoDe(bloc!, lien),
       lien,
       source,
       publie: dateIso(balise(bloc!, 'pubDate') ?? balise(bloc!, 'published') ?? balise(bloc!, 'updated') ?? balise(bloc!, 'dc:date')),
