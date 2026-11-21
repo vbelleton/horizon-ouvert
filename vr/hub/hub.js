@@ -122,7 +122,14 @@
     if (clic) {
       el.dataset.clic = '1'
       el.setAttribute('survol', '')
-      el.addEventListener('click', clic)
+      let dernier = 0
+      el.addEventListener('click', (ev) => {
+        // Un même appui peut arriver deux fois (curseur + gâchette) : on n'en prend qu'un.
+        const t = performance.now()
+        if (t - dernier < 450) return
+        dernier = t
+        clic(ev)
+      })
     }
     parent.appendChild(el)
     return el
@@ -366,10 +373,21 @@
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
 
+  let titreHub = null
+  let finAnnonce = 0
+  function annoncer(texte) {
+    if (!titreHub) return
+    const date = titreHub.donnees.dateReelle
+    maj(titreHub, { date: texte })
+    clearTimeout(finAnnonce)
+    finAnnonce = setTimeout(() => maj(titreHub, { date }), 3500)
+  }
+
   function construireHub() {
     const s = nouvelleSalle('hub')
     const date = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
-    plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: date.charAt(0).toUpperCase() + date.slice(1) }, position: '0 3.25 -4.6' })
+    const dateTxt = date.charAt(0).toUpperCase() + date.slice(1)
+    titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
     // Les portails en arc devant soi, les deux actifs au centre.
     const ecart = 23
@@ -384,7 +402,7 @@
       if (p.actif) {
         g.firstElementChild.setAttribute('animation', `property: rotation; to: 0 0 360; loop: true; dur: ${24000 + i * 3000}; easing: linear`)
       }
-      const entrer = p.lien ? () => ouvrirLien(p.lien) : p.actif ? () => allerA(p.id) : null
+      const entrer = p.lien ? () => ouvrirLien(p.lien) : p.actif ? () => allerA(p.id) : () => annoncer(`${p.nom} : cette salle n’est pas encore ouverte.`)
       plaque(g, { w: 1.2, h: 1.2, dessin: 'portail', donnees: p, position: '0 1.75 -0.01', clic: entrer, forme: 'disque' })
       plaque(g, { w: 1.3, h: 0.36, dessin: 'etiquette', donnees: p, position: '0 0.82 0.02', clic: entrer })
       s.appendChild(g)
@@ -813,6 +831,20 @@
     }
   }
 
+  // Filet de sécurité pour le casque : à l'appui sur la gâchette (ou la pression
+  // « select » WebXR), on clique sur ce que le rayon de cette manette vise.
+  function brancherManettes() {
+    document.querySelectorAll('[laser-controls]').forEach((main) => {
+      const viser = () => {
+        const r = main.components.raycaster
+        const cible = r && r.intersectedEls && r.intersectedEls.find((e) => e.classList.contains('cliquable'))
+        if (cible) cible.emit('click', { source: 'gachette' })
+      }
+      main.addEventListener('triggerdown', viser)
+      main.addEventListener('selectstart', viser)
+    })
+  }
+
   const voile = document.getElementById('voile')
   function fondu(de, a, ms) {
     return new Promise((fin) => {
@@ -849,6 +881,7 @@
     construireActualites()
     construireApprendre()
     construireTest()
+    brancherManettes()
     const depart = location.hash.slice(1)
     allerA(salles[depart] ? depart : 'hub', true)
     window.__hub = { allerA, salles: () => salleCourante } // pour les tests
