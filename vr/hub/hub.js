@@ -413,6 +413,31 @@
   // ---- Actualités ----------------------------------------------------------------
 
   const lues = new Set()
+
+  // Ne jamais remontrer un titre déjà vu : ce qui a été affiché quand on quitte
+  // la salle est retenu 3 jours, et la visite suivante montre les suivants.
+  const CLE_VUS = 'horizon-ouvert.actualites.v1'
+  const GARDER_VUS = 3 * 24 * 3600 * 1000
+  let vus = {}
+  let vusLisibles = true
+  try {
+    const brut = localStorage.getItem(CLE_VUS)
+    if (brut) {
+      const lu = JSON.parse(brut)
+      if (!lu || typeof lu.vus !== 'object') throw new Error('format')
+      vus = lu.vus
+    }
+  } catch (e) {
+    vusLisibles = false // ne jamais écraser ce qu'on n'a pas réussi à lire
+    console.warn('[hub] titres déjà vus illisibles, ils ne seront pas modifiés', e)
+  }
+  function retenirVus(liens) {
+    const maintenant = Date.now()
+    for (const l of liens) vus[l] = maintenant
+    for (const [l, t] of Object.entries(vus)) if (maintenant - t > GARDER_VUS) delete vus[l]
+    if (!vusLisibles) return
+    try { localStorage.setItem(CLE_VUS, JSON.stringify({ vus })) } catch (e) { /* stockage indisponible */ }
+  }
   let cartes = [] // [{ el, nouvelle }]
   let lecture, boutonOuvrir, boutonFermer, boutonRetour, nouvelleOuverte = null
 
@@ -450,7 +475,8 @@
     boutonRetour = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.55 -2.6', rotation: '-35 0 0', clic: () => allerA('hub') })
     montrerLecture(false)
 
-    chargerNouvelles(bandeau, parColonne)
+    s.addEventListener('entree-salle', () => chargerNouvelles(bandeau, parColonne))
+    s.addEventListener('sortie-salle', () => retenirVus(cartes.filter((c) => c.nouvelle).map((c) => c.nouvelle.lien)))
     return s
   }
 
@@ -497,26 +523,32 @@
 
   async function chargerNouvelles(bandeau, parColonne) {
     try {
+      maj(bandeau, { sous: 'Chargement…' })
       const res = await fetch('/api/actualites', { headers: { accept: 'application/json' } })
       if (!res.ok) throw new Error('HTTP ' + res.status)
       const donnees = await res.json()
       let total = 0
+      let recus = 0
       for (const r of donnees.rubriques || []) {
         const els = parColonne[r.id]
         if (!els) continue
+        recus += r.nouvelles.length
+        const neuves = r.nouvelles.filter((n) => !vus[n.lien])
         els.forEach((el, k) => {
-          const n = r.nouvelles[k]
+          const n = neuves[k]
           const carte = cartes.find((c) => c.el === el)
           carte.nouvelle = n || null
           if (n) total++
-          maj(el, n ? Object.assign({ vide: null, lue: lues.has(n.lien) }, n) : { vide: 'Rien de plus ici pour l’instant.' })
+          maj(el, n ? Object.assign({ vide: null, lue: lues.has(n.lien) }, n) : { vide: 'Rien de neuf ici depuis ta dernière visite.', titre: null, lien: null })
         })
       }
       const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(donnees.misAJour))
       maj(bandeau, {
         sous: total
-          ? `${total} titres, mis à jour à ${heure}. C’est assez pour aujourd’hui.`
-          : 'Les sources ne répondent pas pour l’instant. Reviens un peu plus tard.',
+          ? `${total} titres nouveaux pour toi, mis à jour à ${heure}. C’est assez pour aujourd’hui.`
+          : recus
+            ? 'Tu es à jour : rien de neuf depuis ta dernière visite. Reviens plus tard.'
+            : 'Les sources ne répondent pas pour l’instant. Reviens un peu plus tard.',
       })
     } catch (e) {
       console.warn('[hub] nouvelles indisponibles', e)
@@ -571,7 +603,9 @@
     for (let rang = 0; parDomaine.some((l) => l.length > rang); rang++) {
       for (const l of melanger(parDomaine)) if (l[rang]) neuves.push(l[rang])
     }
-    const sues = qs.filter((q) => derniere(q.id) && derniere(q.id).ok).sort((a, b) => derniere(a.id).t - derniere(b.id).t)
+    // Une question sue ne revient qu'après un mois : pas de répétition inutile.
+    const UN_MOIS = 30 * 24 * 3600 * 1000
+    const sues = qs.filter((q) => derniere(q.id) && derniere(q.id).ok && Date.now() - derniere(q.id).t > UN_MOIS).sort((a, b) => derniere(a.id).t - derniere(b.id).t)
     const serie = []
     for (const q of [...ratees, ...neuves, ...sues]) if (serie.length < SERIE && !serie.includes(q)) serie.push(q)
     return serie
@@ -775,6 +809,10 @@
         vuesSeance = 0
         justesSeance = 0
         if (serie.length) poser()
+        else {
+          mode = 'fin'
+          maj(panneau, { sur: 'Apprendre', titre: 'Tu as fait le tour pour l’instant.', texte: 'Toutes les questions sont sues depuis moins d’un mois. De nouvelles arriveront ; en attendant, le savoir du jour change chaque jour.', ton: 'juste' })
+        }
       } else if (mode === 'reponse') {
         rang++
         if (rang < serie.length) poser()
@@ -833,6 +871,9 @@
 
   // Filet de sécurité pour le casque : à l'appui sur la gâchette (ou la pression
   // « select » WebXR), on clique sur ce que le rayon de cette manette vise.
+  // Si on ferme la page depuis les Actualités, ce qui a été vu compte quand même.
+  window.addEventListener('pagehide', () => { if (salleCourante === 'actualites') salles.actualites.emit('sortie-salle', null, false) })
+
   function brancherManettes() {
     document.querySelectorAll('[laser-controls]').forEach((main) => {
       const viser = () => {
@@ -863,7 +904,10 @@
   async function allerA(id, sansFondu) {
     if (!salles[id] || id === salleCourante) return
     if (!sansFondu) await fondu(0, 1, 280)
-    if (salleCourante) salles[salleCourante].setAttribute('visible', false)
+    if (salleCourante) {
+      salles[salleCourante].emit('sortie-salle', null, false)
+      salles[salleCourante].setAttribute('visible', false)
+    }
     salles[id].setAttribute('visible', true)
     salleCourante = id
     salles[id].emit('entree-salle', null, false)
