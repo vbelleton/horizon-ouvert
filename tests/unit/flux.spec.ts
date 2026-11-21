@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { choisir, lireFlux, texteBrut, type Nouvelle } from '../../server/utils/flux'
+import { choisir, lireFlux, texteBrut, videoDe, type Nouvelle } from '../../server/utils/flux'
 
 const RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>franceinfo</title>
@@ -47,6 +47,8 @@ test('lit un flux Atom et prend le lien alternate', () => {
     lien: 'https://theconversation.com/fr/nuits-456',
     source: 'The Conversation',
     publie: '2026-11-21T08:00:00.000Z',
+    texte: null,
+    video: null,
   }])
 })
 
@@ -61,7 +63,7 @@ test('texteBrut ne laisse ni balise ni espace en trop', () => {
   expect(texteBrut('  <b>Un</b>\n  <i>deux</i>  ')).toBe('Un deux')
 })
 
-const nv = (titre: string, source: string): Nouvelle => ({ titre, resume: '', lien: `https://x.fr/${encodeURIComponent(titre)}`, source, publie: null })
+const nv = (titre: string, source: string): Nouvelle => ({ titre, resume: '', lien: `https://x.fr/${encodeURIComponent(titre)}`, source, publie: null, texte: null, video: null })
 
 test('choisir alterne les sources, retire les doublons et s’arrête à 3', () => {
   const a = [nv('Grève à la SNCF', 'A'), nv('Météo', 'A'), nv('Sport', 'A')]
@@ -72,4 +74,21 @@ test('choisir alterne les sources, retire les doublons et s’arrête à 3', () 
 test('choisir tient quand une source est muette', () => {
   expect(choisir([[], [nv('Seule', 'B')]])).toHaveLength(1)
   expect(choisir([[], []])).toEqual([])
+})
+
+test('garde le texte long (content:encoded) quand il dit plus que le résumé', () => {
+  const long = 'Premier paragraphe de l’article. '.repeat(20)
+  const n = lireFlux(`<rss><channel><item><title>T</title><link>https://a.fr/x</link><description>Court.</description><content:encoded><![CDATA[<p>${long}</p>]]></content:encoded></item></channel></rss>`, 's')
+  expect(n[0]!.resume).toBe('Court.')
+  expect(n[0]!.texte).toBe(long.trim())
+  const sansPlus = lireFlux('<rss><channel><item><title>T</title><link>https://a.fr/x</link><description>Court.</description><content:encoded>Court.</content:encoded></item></channel></rss>', 's')
+  expect(sansPlus[0]!.texte).toBeNull()
+})
+
+test('repère une vidéo annoncée par le flux, et seulement en https', () => {
+  expect(videoDe('<enclosure url="https://v.fr/a.mp4" type="video/mp4" length="1"/>', 'https://a.fr')).toBe('https://v.fr/a.mp4')
+  expect(videoDe('<media:content url="https://v.fr/clip" medium="video"/>', 'https://a.fr')).toBe('https://v.fr/clip')
+  expect(videoDe('<enclosure url="https://i.fr/photo.jpg" type="image/jpeg"/>', 'https://a.fr')).toBeNull()
+  expect(videoDe('<enclosure url="http://v.fr/a.mp4" type="video/mp4"/>', 'https://a.fr')).toBeNull()
+  expect(videoDe('', 'https://www.youtube.com/watch?v=abc')).toBe('https://www.youtube.com/watch?v=abc')
 })

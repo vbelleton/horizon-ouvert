@@ -19,6 +19,10 @@
     texte: '#f3efe6',
     doux: '#a7b0bf',
     eteint: '#5d6676',
+    papier: '#f3eee3',
+    encre: '#1d1f24',
+    encreDouce: '#5b6070',
+    orFonce: '#8a5e17',
     sauge: '#9cc5a1', // « juste » : jamais de rouge, une erreur n'est pas une faute
   }
   const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
@@ -216,46 +220,72 @@
     ctx.fillRect(12, H * 0.86, W - 24, 3)
   }
 
-  DESSINS.bandeau = (ctx, W, H, d) => {
+  // La une : bandeau du journal + le titre principal du moment.
+  DESSINS.une = (ctx, W, H, d) => {
+    rect(ctx, 4, 4, W - 8, H - 8, 18, C.papier, null)
+    const m = 40
     ctx.textAlign = 'center'
-    ctx.fillStyle = C.texte
-    ctx.font = `600 ${H * 0.34}px ${SERIF}`
-    ctx.fillText(d.titre, W / 2, H * 0.42)
-    ctx.fillStyle = C.doux
-    ctx.font = `${H * 0.2}px ${SANS}`
-    ctx.fillText(d.sous || '', W / 2, H * 0.8)
+    ctx.fillStyle = C.encre
+    ctx.font = `700 ${H * 0.16}px ${SERIF}`
+    ctx.fillText('Le Journal d’Horizon', W / 2, H * 0.2)
+    ctx.fillStyle = C.encreDouce
+    ctx.font = `${H * 0.065}px ${SANS}`
+    ctx.fillText(d.edition || '', W / 2, H * 0.3)
+    ctx.fillStyle = C.encre
+    ctx.fillRect(m, H * 0.34, W - 2 * m, 3)
+    ctx.fillRect(m, H * 0.355, W - 2 * m, 1)
+    if (d.titre) {
+      ctx.textAlign = 'left'
+      ctx.fillStyle = C.orFonce
+      ctx.font = `600 ${H * 0.06}px ${SANS}`
+      ctx.fillText(['À LA UNE', d.source, ilYa(d.publie), d.video ? '▶ VIDÉO' : ''].filter(Boolean).join('  ·  '), m, H * 0.46)
+      ctx.fillStyle = C.encre
+      ctx.font = `700 ${H * 0.12}px ${SERIF}`
+      const y = paragraphe(ctx, d.titre, m, H * 0.6, W - 2 * m, H * 0.13, 2)
+      ctx.fillStyle = C.encreDouce
+      ctx.font = `${H * 0.065}px ${SERIF}`
+      paragraphe(ctx, d.resume, m, y + H * 0.01, W - 2 * m, H * 0.08, 2)
+    } else {
+      ctx.fillStyle = C.encreDouce
+      ctx.font = `italic ${H * 0.08}px ${SERIF}`
+      paragraphe(ctx, d.sous || '', W / 2, H * 0.6, W - 2 * m, H * 0.1, 3)
+    }
   }
 
   DESSINS.carte = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 22, d.vide ? 'rgba(28,36,51,0.55)' : 'rgba(28,36,51,0.92)', d.lue ? C.eteint : null)
+    rect(ctx, 4, 4, W - 8, H - 8, 14, d.vide ? 'rgba(243,238,227,0.45)' : C.papier, null)
     const m = 26
+    ctx.textAlign = 'left'
     if (d.vide) {
-      ctx.fillStyle = C.doux
-      ctx.font = `italic ${H * 0.13}px ${SANS}`
+      ctx.fillStyle = C.encreDouce
+      ctx.font = `italic ${H * 0.13}px ${SERIF}`
       paragraphe(ctx, d.vide, m, H * 0.45, W - 2 * m, H * 0.17, 2)
       return
     }
-    ctx.fillStyle = d.lue ? C.doux : C.texte
-    ctx.font = `600 ${H * 0.135}px ${SERIF}`
+    ctx.fillStyle = d.lue ? C.encreDouce : C.encre
+    ctx.font = `700 ${H * 0.135}px ${SERIF}`
     paragraphe(ctx, d.titre, m, H * 0.27, W - 2 * m, H * 0.165, 3)
-    ctx.fillStyle = C.or
-    ctx.font = `${H * 0.095}px ${SANS}`
-    ctx.fillText([d.source, ilYa(d.publie)].filter(Boolean).join(' · '), m, H * 0.88)
+    ctx.fillStyle = C.orFonce
+    ctx.font = `600 ${H * 0.095}px ${SANS}`
+    ctx.fillText([d.video ? '▶ vidéo' : '', d.texte ? 'à lire ici' : '', d.source, ilYa(d.publie)].filter(Boolean).join(' · '), m, H * 0.88)
   }
 
   DESSINS.lecture = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 28, 'rgba(16,21,31,0.96)', C.or)
-    const m = 48
+    rect(ctx, 4, 4, W - 8, H - 8, 18, C.papier, null)
+    const m = 54
     ctx.textAlign = 'left'
-    ctx.fillStyle = C.or
-    ctx.font = `${H * 0.045}px ${SANS}`
-    ctx.fillText([d.source, ilYa(d.publie)].filter(Boolean).join(' · '), m, H * 0.11)
-    ctx.fillStyle = C.texte
-    ctx.font = `600 ${H * 0.072}px ${SERIF}`
-    let y = paragraphe(ctx, d.titre, m, H * 0.22, W - 2 * m, H * 0.085, 3)
-    ctx.fillStyle = '#d9dde4'
+    ctx.fillStyle = C.orFonce
+    ctx.font = `600 ${H * 0.042}px ${SANS}`
+    ctx.fillText([d.source, ilYa(d.publie), d.pages > 1 ? `page ${d.page + 1} sur ${d.pages}` : ''].filter(Boolean).join(' · '), m, H * 0.1)
+    ctx.fillStyle = C.encre
+    let y = H * 0.2
+    if (d.page === 0) {
+      ctx.font = `700 ${H * 0.068}px ${SERIF}`
+      y = paragraphe(ctx, d.titre, m, y, W - 2 * m, H * 0.08, 3) + H * 0.03
+    }
+    ctx.fillStyle = '#2a2d33'
     ctx.font = `${H * 0.05}px ${SERIF}`
-    paragraphe(ctx, d.resume || 'Pas de résumé dans le flux : ouvre l’article pour le lire.', m, y + H * 0.04, W - 2 * m, H * 0.068, 8)
+    paragraphe(ctx, (d.morceaux && d.morceaux[d.page]) || 'Pas de texte dans le flux : ouvre l’article pour le lire.', m, y, W - 2 * m, H * 0.066, 20)
   }
 
   DESSINS.texte = (ctx, W, H, d) => {
@@ -439,11 +469,32 @@
     try { localStorage.setItem(CLE_VUS, JSON.stringify({ vus })) } catch (e) { /* stockage indisponible */ }
   }
   let cartes = [] // [{ el, nouvelle }]
-  let lecture, boutonOuvrir, boutonFermer, boutonRetour, nouvelleOuverte = null
+  let une = null // { el, nouvelle }
+  let lecture, boutonRetour, nouvelleOuverte = null
+  const boutonsLecture = {}
+
+  // Découpe un texte en pages qui tiennent dans le panneau de lecture.
+  function enPages(texte, taille) {
+    const pages = []
+    let reste = String(texte || '').trim()
+    while (reste.length > taille) {
+      let coupe = reste.lastIndexOf('. ', taille)
+      if (coupe < taille * 0.5) coupe = reste.lastIndexOf(' ', taille)
+      if (coupe <= 0) coupe = taille
+      pages.push(reste.slice(0, coupe + 1).trim())
+      reste = reste.slice(coupe + 1).trim()
+    }
+    if (reste) pages.push(reste)
+    return pages
+  }
 
   function construireActualites() {
     const s = nouvelleSalle('actualites')
-    const bandeau = plaque(s, { w: 3.0, h: 0.5, dessin: 'bandeau', donnees: { titre: 'Les nouvelles', sous: 'Chargement…' }, position: '0 2.95 -3.4' })
+    const elUne = plaque(s, {
+      w: 3.4, h: 1.0, dessin: 'une', donnees: { sous: 'Chargement…' }, position: '0 3.2 -3.5', rotation: '8 0 0',
+      clic: () => { if (une && une.nouvelle) ouvrir(une) },
+    })
+    une = { el: elUne, nouvelle: null }
 
     const colonnes = [
       { id: 'france', nom: 'France', angle: -40 },
@@ -469,22 +520,41 @@
     })
 
     // Le panneau de lecture, devant soi, caché tant qu'on n'a rien choisi.
-    lecture = plaque(s, { w: 2.0, h: 1.3, dessin: 'lecture', position: '0 1.7 -2.0' })
-    boutonOuvrir = plaque(s, { w: 0.8, h: 0.2, dessin: 'bouton', donnees: { texte: 'Ouvrir l’article', plein: true }, position: '-0.45 0.9 -1.98', clic: ouvrirArticle })
-    boutonFermer = plaque(s, { w: 0.8, h: 0.2, dessin: 'bouton', donnees: { texte: 'Fermer' }, position: '0.45 0.9 -1.98', clic: fermer })
+    lecture = plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
+    const def = [
+      ['video', '▶ Vidéo', true, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.video)],
+      ['suite', 'Suite ▸', true, pageSuivante],
+      ['article', 'Article', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien)],
+      ['fermer', 'Fermer', false, fermer],
+    ]
+    for (const [id, texte, plein, clic] of def) {
+      boutonsLecture[id] = plaque(s, { w: 0.5, h: 0.18, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.9 -1.98', clic })
+    }
     boutonRetour = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.55 -2.6', rotation: '-35 0 0', clic: () => allerA('hub') })
     montrerLecture(false)
 
-    s.addEventListener('entree-salle', () => chargerNouvelles(bandeau, parColonne))
-    s.addEventListener('sortie-salle', () => retenirVus(cartes.filter((c) => c.nouvelle).map((c) => c.nouvelle.lien)))
+    s.addEventListener('entree-salle', () => chargerNouvelles(parColonne))
+    s.addEventListener('sortie-salle', () => retenirVus([une, ...cartes].filter((c) => c.nouvelle).map((c) => c.nouvelle.lien)))
     return s
   }
 
+  // Affiche les boutons utiles pour l'article ouvert, centrés sous le panneau.
   function montrerLecture(oui) {
-    for (const el of [lecture, boutonOuvrir, boutonFermer]) {
-      el.setAttribute('visible', oui)
-      if (el !== lecture) el.dataset.clic = oui ? '1' : ''
+    const n = nouvelleOuverte
+    const utiles = {
+      video: oui && !!(n && n.video),
+      suite: oui && !!(lecture.donnees.pages > 1),
+      article: oui,
+      fermer: oui,
     }
+    const ids = Object.keys(utiles).filter((id) => utiles[id])
+    const pas = 0.56
+    ids.forEach((id, i) => boutonsLecture[id].object3D.position.x = (i - (ids.length - 1) / 2) * pas)
+    for (const [id, el] of Object.entries(boutonsLecture)) {
+      el.setAttribute('visible', utiles[id])
+      el.dataset.clic = utiles[id] ? '1' : ''
+    }
+    lecture.setAttribute('visible', oui)
     // Une chose à la fois : on referme l'article avant de quitter la salle.
     boutonRetour.setAttribute('visible', !oui)
     boutonRetour.dataset.clic = oui ? '' : '1'
@@ -492,11 +562,22 @@
   }
 
   function ouvrir(carte) {
-    nouvelleOuverte = carte.nouvelle
-    lues.add(carte.nouvelle.lien)
+    const n = carte.nouvelle
+    nouvelleOuverte = n
+    lues.add(n.lien)
     maj(carte.el, { lue: true })
-    maj(lecture, carte.nouvelle)
+    const morceaux = enPages(n.texte || n.resume, 620)
+    maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1 }))
+    maj(boutonsLecture.suite, { texte: 'Suite ▸' })
     montrerLecture(true)
+  }
+
+  function pageSuivante() {
+    const d = lecture.donnees
+    if (!d || d.pages < 2) return
+    const page = (d.page + 1) % d.pages
+    maj(lecture, { page })
+    maj(boutonsLecture.suite, { texte: page === d.pages - 1 ? '↺ Début' : 'Suite ▸' })
   }
 
   function fermer() {
@@ -504,36 +585,40 @@
     montrerLecture(false)
   }
 
-  // Une salle qui est un autre site (Cieux Ouverts, Poum Tchak) : on quitte le
-  // Hub pour y aller. Dans le casque, on sort du mode VR d'abord.
-  function ouvrirLien(url) {
-    if (!/^https:\/\//.test(url)) return
-    if (scene.is('vr-mode')) scene.exitVR()
-    window.location.href = url
-  }
-
-  function ouvrirArticle() {
-    if (!nouvelleOuverte) return
-    const lien = nouvelleOuverte.lien
-    if (!/^https?:\/\//.test(lien)) return
-    // Dans le casque, on sort de la VR pour lire l'article dans un onglet.
+  // Article ou vidéo : dans le casque, on sort de la VR et on l'ouvre dans un onglet.
+  function ouvrirDehors(lien) {
+    if (!lien || !/^https?:\/\//.test(lien)) return
     if (scene.is('vr-mode')) scene.exitVR()
     window.open(lien, '_blank', 'noopener')
   }
 
-  async function chargerNouvelles(bandeau, parColonne) {
+  // La une : le titre le plus récent parmi ceux qu'on n'a pas encore vus, de
+  // préférence un qui se lit dans le casque ou propose une vidéo.
+  function choisirUne(rubriques) {
+    const toutes = rubriques.flatMap((r) => r.neuves)
+    if (!toutes.length) return null
+    const t = (n) => (n.publie ? Date.parse(n.publie) : 0)
+    const riches = toutes.filter((n) => n.texte || n.video)
+    return (riches.length ? riches : toutes).slice().sort((a, b) => t(b) - t(a))[0]
+  }
+
+  async function chargerNouvelles(parColonne) {
     try {
-      maj(bandeau, { sous: 'Chargement…' })
+      maj(une.el, { sous: 'Chargement…', titre: null })
       const res = await fetch('/api/actualites', { headers: { accept: 'application/json' } })
       if (!res.ok) throw new Error('HTTP ' + res.status)
       const donnees = await res.json()
       let total = 0
       let recus = 0
-      for (const r of donnees.rubriques || []) {
+      const rubriques = (donnees.rubriques || []).map((r) => {
+        recus += r.nouvelles.length
+        return Object.assign({}, r, { neuves: r.nouvelles.filter((n) => !vus[n.lien]) })
+      })
+      const alaUne = choisirUne(rubriques)
+      for (const r of rubriques) {
         const els = parColonne[r.id]
         if (!els) continue
-        recus += r.nouvelles.length
-        const neuves = r.nouvelles.filter((n) => !vus[n.lien])
+        const neuves = r.neuves.filter((n) => n !== alaUne)
         els.forEach((el, k) => {
           const n = neuves[k]
           const carte = cartes.find((c) => c.el === el)
@@ -542,19 +627,35 @@
           maj(el, n ? Object.assign({ vide: null, lue: lues.has(n.lien) }, n) : { vide: 'Rien de neuf ici depuis ta dernière visite.', titre: null, lien: null })
         })
       }
-      const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(donnees.misAJour))
-      maj(bandeau, {
-        sous: total
-          ? `${total} titres nouveaux pour toi, mis à jour à ${heure}. C’est assez pour aujourd’hui.`
-          : recus
-            ? 'Tu es à jour : rien de neuf depuis ta dernière visite. Reviens plus tard.'
-            : 'Les sources ne répondent pas pour l’instant. Reviens un peu plus tard.',
-      })
+      const quand = new Date(donnees.misAJour)
+      const jour = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(quand)
+      const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(quand)
+      if (alaUne) total++
+      une.nouvelle = alaUne
+      maj(une.el, Object.assign(
+        { edition: `${jour.charAt(0).toUpperCase() + jour.slice(1)} · édition de ${heure} · ${total} titre${total > 1 ? 's' : ''} nouveau${total > 1 ? 'x' : ''} pour toi` },
+        alaUne
+          ? Object.assign({}, alaUne, { sous: null })
+          : {
+              titre: null,
+              sous: recus
+                ? 'Tu es à jour : rien de neuf depuis ta dernière visite. Reviens plus tard.'
+                : 'Les sources ne répondent pas pour l’instant. Reviens un peu plus tard.',
+            },
+      ))
     } catch (e) {
       console.warn('[hub] nouvelles indisponibles', e)
-      maj(bandeau, { sous: 'Les nouvelles ne sont pas disponibles pour l’instant.' })
-      cartes.forEach((c) => maj(c.el, { vide: 'Indisponible.' }))
+      maj(une.el, { titre: null, edition: '', sous: 'Les nouvelles ne sont pas disponibles pour l’instant.' })
+      cartes.forEach((c) => maj(c.el, { vide: 'Indisponible.', titre: null }))
     }
+  }
+
+  // Une salle qui est un autre site (Cieux Ouverts, Poum Tchak) : on quitte le
+  // Hub pour y aller. Dans le casque, on sort du mode VR d'abord.
+  function ouvrirLien(url) {
+    if (!/^https:\/\//.test(url)) return
+    if (scene.is('vr-mode')) scene.exitVR()
+    window.location.href = url
   }
 
   // ---- Apprendre -----------------------------------------------------------------
