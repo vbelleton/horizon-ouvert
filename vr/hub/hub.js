@@ -362,8 +362,8 @@
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: '#e3f0dc' },
     { id: 'test', nom: 'Salle test', sous: 'Respirer', signe: '∞', actif: true, teinte: '#cfe0f5' },
     { id: 'cap', nom: 'Le Cap', signe: '➶' },
-    { id: 'cieux', nom: 'Cieux Ouverts', signe: '✝' },
-    { id: 'poum', nom: 'Poum Tchak', signe: '♪' },
+    { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
+    { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
 
   function construireHub() {
@@ -384,7 +384,7 @@
       if (p.actif) {
         g.firstElementChild.setAttribute('animation', `property: rotation; to: 0 0 360; loop: true; dur: ${24000 + i * 3000}; easing: linear`)
       }
-      const entrer = p.actif ? () => allerA(p.id) : null
+      const entrer = p.lien ? () => ouvrirLien(p.lien) : p.actif ? () => allerA(p.id) : null
       plaque(g, { w: 1.2, h: 1.2, dessin: 'portail', donnees: p, position: '0 1.75 -0.01', clic: entrer, forme: 'disque' })
       plaque(g, { w: 1.3, h: 0.36, dessin: 'etiquette', donnees: p, position: '0 0.82 0.02', clic: entrer })
       s.appendChild(g)
@@ -458,6 +458,14 @@
   function fermer() {
     nouvelleOuverte = null
     montrerLecture(false)
+  }
+
+  // Une salle qui est un autre site (Cieux Ouverts, Poum Tchak) : on quitte le
+  // Hub pour y aller. Dans le casque, on sort du mode VR d'abord.
+  function ouvrirLien(url) {
+    if (!/^https:\/\//.test(url)) return
+    if (scene.is('vr-mode')) scene.exitVR()
+    window.location.href = url
   }
 
   function ouvrirArticle() {
