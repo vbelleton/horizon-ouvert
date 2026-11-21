@@ -1,6 +1,8 @@
 // Horizon Ouvert : la page d'accueil publique est rendue côté serveur,
 // l'application elle-même (/app/**) tourne en SPA : elle est privée,
 // n'a pas besoin de SEO et parle directement à Supabase.
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-07-31',
   devtools: { enabled: false },
@@ -18,6 +20,9 @@ export default defineNuxtConfig({
   nitro: {
     // @ts-expect-error: option valide pour Nitro, absente du type InputConfig de cette version de Nuxt (même cas que Cieux Ouverts)
     preset: 'cloudflare-pages',
+    // Le Hub (VR) est une page statique. Déclaré comme dossier à part pour que
+    // /hub/ soit servi tel quel par Cloudflare au lieu de tomber sur Nuxt (404).
+    publicAssets: [{ dir: fileURLToPath(new URL('./vr/hub', import.meta.url)), baseURL: '/hub', maxAge: 0 }],
   },
 
   routeRules: {

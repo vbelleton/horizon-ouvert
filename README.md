@@ -51,3 +51,12 @@ node scripts/import-routine-tracker.mjs --user <ton-uuid> > import.sql   # API d
 ```
 
 Colle ensuite `import.sql` dans l'éditeur SQL de Supabase. Rejouable sans doublon. Importe poids, patrimoine et journal spirituel ; le patrimoine remplace la générosité (3 indicateurs au plus par domaine).
+
+## Le Hub (VR, prototype)
+
+Une tour de contrôle calme, avec des portails vers les salles. Page WebXR (A-Frame) servie telle quelle depuis `vr/hub/` (déclaré dans `nitro.publicAssets`), jouable dans le navigateur d'un Quest comme sur ordinateur, sans store.
+
+- Ouvrir `https://<projet>.pages.dev/hub/` (ou `http://localhost:3000/hub/` en local). Sur le casque : bouton **VR** en bas à droite, viser avec la manette, gâchette pour entrer dans un portail.
+- `#actualites` ou `#test` à la fin de l'adresse ouvre directement une salle.
+- **Actualités** : `/api/actualites` lit des flux RSS publics (franceinfo, Le Monde, RFI, Courrier international, The Conversation, Le Monde Sciences), garde 3 titres par rubrique (France, Monde, Comprendre) et les met en cache 30 minutes. Pas de défilement infini : 9 titres, c'est assez.
+- Aucune donnée personnelle dans le Hub pour l'instant : il n'appelle pas Supabase.
