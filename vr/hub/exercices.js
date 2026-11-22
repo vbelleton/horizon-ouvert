@@ -842,21 +842,21 @@
   const COMPETENCES = [
     { id: 'tables', theme: 'calcul', nom: 'Tables de multiplication', f: tables },
     { id: 'mental', theme: 'calcul', nom: 'Additions et soustractions', f: mental },
-    { id: 'multiplier', theme: 'calcul', nom: 'Multiplier de tête', f: multiplier },
-    { id: 'diviser', theme: 'calcul', nom: 'Diviser', f: diviser },
+    { id: 'multiplier', theme: 'calcul', nom: 'Multiplier de tête', f: multiplier, pre: ['tables'] },
+    { id: 'diviser', theme: 'calcul', nom: 'Diviser', f: diviser, pre: ['tables'] },
     { id: 'priorites', theme: 'college', nom: 'Priorités de calcul', f: priorites },
     { id: 'relatifs', theme: 'college', nom: 'Nombres négatifs', f: relatifs },
-    { id: 'fractions', theme: 'college', nom: 'Fractions', f: fractions },
-    { id: 'pourcentages', theme: 'college', nom: 'Pourcentages', f: pourcentages },
-    { id: 'proportionnalite', theme: 'college', nom: 'Proportionnalité', f: proportionnalite },
-    { id: 'equations', theme: 'college', nom: 'Équations', f: equations },
-    { id: 'puissances', theme: 'college', nom: 'Puissances et racines', f: puissances },
-    { id: 'pythagore', theme: 'geometrie', nom: 'Pythagore', f: pythagore },
-    { id: 'thales', theme: 'geometrie', nom: 'Thalès', f: thales },
-    { id: 'aires', theme: 'geometrie', nom: 'Aires, périmètres, volumes', f: aires },
-    { id: 'angles', theme: 'geometrie', nom: 'Angles', f: angles },
+    { id: 'fractions', theme: 'college', nom: 'Fractions', f: fractions, pre: ['tables', 'diviser'] },
+    { id: 'pourcentages', theme: 'college', nom: 'Pourcentages', f: pourcentages, pre: ['fractions', 'multiplier'] },
+    { id: 'proportionnalite', theme: 'college', nom: 'Proportionnalité', f: proportionnalite, pre: ['multiplier', 'fractions'] },
+    { id: 'equations', theme: 'college', nom: 'Équations', f: equations, pre: ['priorites', 'relatifs'] },
+    { id: 'puissances', theme: 'college', nom: 'Puissances et racines', f: puissances, pre: ['multiplier', 'tables'] },
+    { id: 'pythagore', theme: 'geometrie', nom: 'Pythagore', f: pythagore, pre: ['puissances', 'mental', 'multiplier'] },
+    { id: 'thales', theme: 'geometrie', nom: 'Thalès', f: thales, pre: ['fractions', 'proportionnalite'] },
+    { id: 'aires', theme: 'geometrie', nom: 'Aires, périmètres, volumes', f: aires, pre: ['multiplier', 'puissances'] },
+    { id: 'angles', theme: 'geometrie', nom: 'Angles', f: angles, pre: ['mental'] },
     { id: 'suites', theme: 'raisonner', nom: 'Suites logiques', f: suites },
-    { id: 'estimation', theme: 'raisonner', nom: 'Ordres de grandeur', f: estimation },
+    { id: 'estimation', theme: 'raisonner', nom: 'Ordres de grandeur', f: estimation, pre: ['mental', 'multiplier'] },
     { id: 'problemes', theme: 'raisonner', nom: 'Problèmes', f: problemes },
   ]
   const PALIERS = 5
@@ -879,13 +879,14 @@
   // Le palier suit la personne : deux justes de suite font monter, deux erreurs
   // de suite font descendre. Pas de score : seulement « où reprendre ».
   function apres(etat, juste) {
-    const e = Object.assign({ niv: 1, suite: 0, vus: 0, justes: 0 }, etat || {})
+    const e = Object.assign({ niv: 1, suite: 0, vus: 0, justes: 0, err: 0 }, etat || {})
     e.vus++
     if (juste) {
       e.justes++
       e.suite = e.suite > 0 ? e.suite + 1 : 1
       if (e.suite >= 2 && e.niv < PALIERS) { e.niv++; e.suite = 0 }
     } else {
+      e.err++
       e.suite = e.suite < 0 ? e.suite - 1 : -1
       if (e.suite <= -2 && e.niv > 1) { e.niv--; e.suite = 0 }
     }
@@ -893,5 +894,15 @@
     return e
   }
 
-  racine.EXERCICES = { THEMES, COMPETENCES, PALIERS, generer, apres, fmt }
+  // Pour une compétence, le prérequis le plus fragile : celui où la personne a le
+  // palier le plus bas, parmi ceux déjà travaillés. Null si rien n'est à revoir.
+  function prerequisFaible(id, memoire) {
+    const c = COMPETENCES.find((x) => x.id === id)
+    const liste = (c && c.pre || []).map((p) => ({ p, e: memoire[p] })).filter((x) => x.e && x.e.vus >= 2 && x.e.niv <= 3)
+    if (!liste.length) return null
+    liste.sort((a, b) => a.e.niv - b.e.niv)
+    return COMPETENCES.find((x) => x.id === liste[0].p)
+  }
+
+  racine.EXERCICES = { THEMES, COMPETENCES, PALIERS, generer, apres, fmt, prerequisFaible }
 })(typeof window !== 'undefined' ? window : globalThis)

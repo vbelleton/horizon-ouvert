@@ -91,3 +91,20 @@ test('le palier monte après deux justes et descend après deux erreurs', () => 
   expect(haut.niv).toBe(EX.PALIERS)
   expect(haut.justes).toBe(10)
 })
+
+test('une erreur se compte, et le prérequis le plus fragile se signale', () => {
+  let e = EX.apres(undefined, false)
+  e = EX.apres(e, true)
+  expect(e.err).toBe(1)
+  expect(e.vus).toBe(2)
+  // Pythagore s'appuie sur le calcul mental : s'il est bas, c'est lui qu'on signale.
+  const revoir = EX.prerequisFaible('pythagore', {
+    puissances: { niv: 4, vus: 3 },
+    mental: { niv: 1, vus: 3 },
+    multiplier: { niv: 2, vus: 2 },
+  })
+  expect(revoir?.id).toBe('mental')
+  // Rien à signaler sans historique suffisant.
+  expect(EX.prerequisFaible('pythagore', { mental: { niv: 1, vus: 1 } })).toBeNull()
+  expect(EX.prerequisFaible('tables', {})).toBeNull()
+})

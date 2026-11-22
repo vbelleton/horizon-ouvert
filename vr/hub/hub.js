@@ -1094,7 +1094,7 @@
       : EX.COMPETENCES.slice().sort((a, b) => (memEx.c[a.id] ? memEx.c[a.id].niv : 9) - (memEx.c[b.id] ? memEx.c[b.id].niv : 9)).slice(0, 7)
     return liste.map((c) => {
       const e = memEx.c[c.id]
-      return { nom: c.nom, niv: e ? e.niv : 0, detail: e ? `palier ${e.niv} sur ${EX.PALIERS}` : 'pas encore abordé' }
+      return { nom: c.nom, niv: e ? e.niv : 0, detail: e ? `palier ${e.niv} · ${e.err || 0} erreur${(e.err || 0) > 1 ? 's' : ''}` : 'pas encore abordé' }
     })
   }
 
@@ -1364,7 +1364,10 @@
       rate = !juste
       choix.forEach((el, i) => maj(el, { etat: ordre[i] === 0 ? 'juste' : i === k ? 'fausse' : 'eteinte' }))
       const bouge = apres > avant ? ` Palier ${apres} : la suite sera un peu plus difficile.` : apres < avant ? ` On redescend au palier ${apres} pour consolider.` : ''
-      maj(panneau, { verdict: (juste ? 'Oui.' : `C’était : ${ex.r[0]}.`) + bouge, texte: ex.e, ton: juste ? 'juste' : null })
+      // Après une erreur : la méthode, puis le prérequis le plus fragile s'il y en a un.
+      const revoir = juste ? null : EX.prerequisFaible(ex.c, memEx.c)
+      const conseil = revoir ? ` Pour cette notion, reprends d’abord : ${revoir.nom} (palier ${memEx.c[revoir.id].niv} sur ${EX.PALIERS}).` : ''
+      maj(panneau, { verdict: (juste ? 'Oui.' : `C’était : ${ex.r[0]}.`) + bouge, texte: ex.e + conseil, ton: juste ? 'juste' : null })
       rafraichirCarte()
       montrerAction(rang + 1 < SERIE_EX ? (juste ? 'Suivant' : 'Un autre du même type') : 'Terminer', true)
       montrerChoix(true)
