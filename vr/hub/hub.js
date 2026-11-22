@@ -333,7 +333,6 @@
     gare: () => ciel([[0, '#1b2740'], [0.3, '#5d6f8f'], [0.47, '#e7b98a'], [0.5, '#8c7a6c'], [1, '#1a1f2a']]),
     observatoire: () => ciel([[0, '#04060c'], [0.4, '#0b1630'], [0.5, '#27406b'], [0.53, '#080d18'], [1, '#04060c']]),
     silence: () => ciel([[0, '#070b14'], [0.5, '#1b2a44'], [1, '#070b14']]),
-    sante: () => ciel([[0, '#1a2e2a'], [0.5, '#3d5f55'], [1, '#121c1a']]),
     domaines: () => ciel([[0, '#1f2433'], [0.5, '#3c3450'], [1, '#141620']]),
     cap: () => ciel([[0, '#131f33'], [0.45, '#4a6480'], [0.5, '#b58a5c'], [0.52, '#3d4a5c'], [1, '#141a24']]),
     test: () => ciel([[0, '#05070d'], [0.4, '#0f1a2e'], [0.5, '#2a3d5e'], [0.53, '#0c121d'], [1, '#05070d']]),
@@ -402,7 +401,6 @@
 
   const PORTAILS = [
     { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: '#cfd9ee' },
-    { id: 'sante', nom: 'Santé', sous: 'Trois questions, dix secondes', signe: '♡', actif: true, teinte: '#d3ebe2' },
     { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: '#e0d6ef' },
     { id: 'observatoire', nom: 'Observatoire', sous: 'Le monde en direct', signe: '◎', actif: true, teinte: '#cfe6ef' },
     { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: '#fbe9c6' },
@@ -1134,78 +1132,15 @@
     return s
   }
 
-  // ---- Santé ---------------------------------------------------------------------
-  //
-  // Trois questions, dix secondes, sans montre. Pas de score, pas de série : seulement
-  // la réponse du jour, gardée dans ce navigateur. Si le stockage ne se lit pas, on
-  // garde la réponse en mémoire et on n'écrit rien par-dessus.
-
-  const CLE_SANTE = 'horizon-ouvert.sante.v1'
-  const QUESTIONS_SANTE = [
-    { cle: 'sommeil', intitule: 'Sommeil', choix: ['Bien', 'Moyen', 'Mal'] },
-    { cle: 'corps', intitule: 'Bougé', choix: ['Oui', 'Un peu', 'Non'] },
-    { cle: 'energie', intitule: 'Énergie', choix: ['Bonne', 'Correcte', 'Basse'] },
-  ]
-  const ACCUEIL_SANTE = 'Trois questions, dix secondes. Pas de montre, pas de score.'
-  let memoireSante = null
-
-  function aujourdhui() {
-    return new Date().toLocaleDateString('sv-SE') // AAAA-MM-JJ, au fuseau local
-  }
-
-  function santeDuJour() {
-    const jour = aujourdhui()
-    try {
-      const d = JSON.parse(localStorage.getItem(CLE_SANTE) || 'null')
-      memoireSante = null
-      return { lisible: true, reponses: d && d.jour === jour && d.reponses ? d.reponses : {} }
-    } catch (e) {
-      if (!memoireSante || memoireSante.jour !== jour) memoireSante = { jour, reponses: {} }
-      return { lisible: false, reponses: memoireSante.reponses }
-    }
-  }
-
-  function noterSante(cle, valeur) {
-    const etat = santeDuJour()
-    etat.reponses[cle] = valeur
-    if (etat.lisible) {
-      try { localStorage.setItem(CLE_SANTE, JSON.stringify({ jour: aujourdhui(), reponses: etat.reponses })) } catch (e) { /* rien à faire */ }
-    }
-    return etat.reponses
-  }
-
-  function construireSante() {
-    const s = nouvelleSalle('sante')
-    const entete = plaque(s, { w: 2.8, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Santé', texte: ACCUEIL_SANTE } })
-    const choix = []
-    QUESTIONS_SANTE.forEach((q, i) => {
-      const y = 2.2 - i * 0.6
-      plaque(s, { w: 1.6, h: 0.36, dessin: 'bouton', position: `-2.9 ${y} -3`, donnees: { texte: q.intitule } })
-      q.choix.forEach((c, j) => {
-        const el = plaque(s, {
-          w: 1.0, h: 0.34, dessin: 'bouton', position: `${-1.2 + j * 1.2} ${y} -3`,
-          donnees: { texte: c, plein: false },
-          clic: () => { const reponses = noterSante(q.cle, c); rafraichir(reponses) },
-        })
-        choix.push({ el, cle: q.cle, c })
-      })
-    })
-    const rafraichir = (reponses) => {
-      choix.forEach((k) => maj(k.el, { plein: reponses[k.cle] === k.c }))
-      const toutes = QUESTIONS_SANTE.every((q) => reponses[q.cle])
-      maj(entete, { texte: toutes ? 'Noté pour aujourd’hui. Rien d’autre à faire.' : ACCUEIL_SANTE })
-    }
-    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
-    s.addEventListener('entree-salle', () => rafraichir(santeDuJour().reponses))
-    return s
-  }
-
   // ---- Les 7 domaines ------------------------------------------------------------
   //
-  // Sept repères autour de la personne. Toucher un domaine affiche une seule question,
-  // pour se poser, sans note ni score.
+  // Une roue de la vie : pour chaque domaine, l'importance qu'on lui donne et la
+  // satisfaction du moment (1 à 5). Pas de note globale : ce qui compte, c'est l'écart,
+  // un domaine important et peu nourri. Les notes restent dans ce navigateur ; si le
+  // stockage ne se lit pas, on les garde en mémoire sans rien écraser.
 
-  const DOMAINES_QUESTIONS = [
+  const CLE_DOMAINES = 'horizon-ouvert.domaines.v1'
+  const DOMAINES = [
     { nom: 'Santé', q: 'Qu’est-ce qui prend soin de mon corps cette semaine ?' },
     { nom: 'Relations', q: 'Qui ai-je envie de rejoindre, et qui ai-je oublié ?' },
     { nom: 'Finances', q: 'Mon argent sert-il ce qui compte pour moi ?' },
@@ -1214,22 +1149,145 @@
     { nom: 'Croissance', q: 'Qu’est-ce que j’apprends en ce moment ?' },
     { nom: 'Vie spirituelle', q: 'Qu’est-ce qui donne du sens à mes journées ?' },
   ]
+  let memoireDomaines = null
+
+  function lireDomaines() {
+    try {
+      const d = JSON.parse(localStorage.getItem(CLE_DOMAINES) || 'null')
+      memoireDomaines = null
+      return { lisible: true, notes: d && typeof d === 'object' ? d : {} }
+    } catch (e) {
+      if (!memoireDomaines) memoireDomaines = {}
+      return { lisible: false, notes: memoireDomaines }
+    }
+  }
+
+  function noterDomaine(nom, cle, valeur) {
+    const etat = lireDomaines()
+    etat.notes[nom] = Object.assign({}, etat.notes[nom], { [cle]: valeur })
+    if (etat.lisible) {
+      try { localStorage.setItem(CLE_DOMAINES, JSON.stringify(etat.notes)) } catch (e) { /* rien à faire */ }
+    }
+    return etat.notes
+  }
+
+  // Ce que l'écart éclaire : un domaine important et peu nourri.
+  function indiceDomaine(n) {
+    if (!n || !n.imp || !n.sat) return 'Donne l’importance et la satisfaction, de 1 à 5.'
+    if (n.imp >= 4 && n.sat <= 2) return 'Important pour toi, et peu nourri : un petit pas ici ?'
+    if (n.imp <= 2 && n.sat >= 4) return 'Bien nourri, mais moins important : de l’énergie à redistribuer ?'
+    if (n.imp >= 4 && n.sat >= 4) return 'Important et bien nourri : à garder.'
+    return 'Rien d’urgent ici pour l’instant.'
+  }
+
+  DESSINS.roue = (ctx, W, H, d) => {
+    const n = DOMAINES.length
+    const cx = W / 2
+    const cy = H / 2
+    const R = Math.min(W, H) * 0.31
+    const pt = (i, v) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n
+      return [cx + Math.cos(a) * R * v / 5, cy + Math.sin(a) * R * v / 5]
+    }
+    ctx.fillStyle = 'rgba(10,15,26,0.9)'
+    ctx.beginPath(); ctx.arc(cx, cy, Math.min(W, H) / 2 - 4, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = C.or; ctx.lineWidth = 3; ctx.stroke()
+    ctx.strokeStyle = 'rgba(167,176,191,0.28)'; ctx.lineWidth = 2
+    for (let v = 1; v <= 5; v++) {
+      ctx.beginPath()
+      for (let i = 0; i < n; i++) { const [x, y] = pt(i, v); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }
+      ctx.closePath(); ctx.stroke()
+    }
+    for (let i = 0; i < n; i++) { const [x, y] = pt(i, 5); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke() }
+    const notes = d.notes || {}
+    const trace = (cle, remplir) => {
+      if (!DOMAINES.some((m) => notes[m.nom] && notes[m.nom][cle])) return
+      ctx.beginPath()
+      DOMAINES.forEach((m, i) => { const [x, y] = pt(i, (notes[m.nom] && notes[m.nom][cle]) || 0); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
+      ctx.closePath()
+      if (remplir) { ctx.fillStyle = 'rgba(232,184,109,0.28)'; ctx.fill() }
+      ctx.stroke()
+    }
+    ctx.setLineDash([16, 12]); ctx.strokeStyle = C.doux; ctx.lineWidth = 3; trace('imp', false)
+    ctx.setLineDash([]); ctx.strokeStyle = C.or; ctx.lineWidth = 5; trace('sat', true)
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    DOMAINES.forEach((m, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n
+      ctx.fillStyle = i === d.sel ? C.or : C.texte
+      ctx.font = `${i === d.sel ? '700' : '500'} ${H * 0.052}px ${SANS}`
+      ctx.fillText(m.nom, cx + Math.cos(a) * R * 1.2, cy + Math.sin(a) * R * 1.2)
+    })
+    ctx.fillStyle = C.doux
+    ctx.font = `${H * 0.04}px ${SANS}`
+    ctx.fillText('- - importance     ▬ satisfaction', cx, H - 26)
+  }
+
+  DESSINS.fiche = (ctx, W, H, d) => {
+    rect(ctx, 4, 4, W - 8, H - 8, 22, 'rgba(16,21,31,0.92)', C.or)
+    const m = 28
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `700 ${H * 0.12}px ${SERIF}`
+    ctx.fillText(d.nom, m, H * 0.17)
+    ctx.fillStyle = C.texte
+    ctx.font = `${H * 0.075}px ${SERIF}`
+    const y = paragraphe(ctx, d.q, m, H * 0.3, W - 2 * m, H * 0.09, 3)
+    ctx.fillStyle = C.sauge
+    ctx.font = `italic ${H * 0.065}px ${SANS}`
+    paragraphe(ctx, d.indice, m, y + H * 0.04, W - 2 * m, H * 0.08, 3)
+  }
 
   function construireDomaines() {
     const s = nouvelleSalle('domaines')
-    const centre = plaque(s, { w: 3.0, h: 1.2, dessin: 'texte', position: '0 2.6 -2.6', donnees: { titre: 'Les 7 domaines', texte: 'Touche un domaine pour te poser une question. Rien à noter.' } })
-    DOMAINES_QUESTIONS.forEach((d, i) => {
-      const angle = (i - 3) * 17
-      const { position, rotation } = surCercle(angle, 4.2, 0)
-      plaque(s, {
-        w: 1.8, h: 0.6, dessin: 'texte',
-        position: `${position.x} 1.1 ${position.z}`,
-        rotation: `0 ${rotation.y} 0`,
-        donnees: { titre: d.nom, texte: '' },
-        clic: () => maj(centre, { titre: d.nom, texte: d.q }),
+    let sel = 0
+    const notes0 = lireDomaines().notes
+    const roue = plaque(s, { w: 2.3, h: 2.3, dessin: 'roue', position: '0 2.3 -3.4', donnees: { notes: notes0, sel } })
+
+    // Fiche du domaine choisi, à droite, avec ses deux rangées de notes.
+    const { position: pf, rotation: rf } = surCercle(40, 3.4, 0)
+    const g = document.createElement('a-entity')
+    g.setAttribute('position', `${pf.x} 2.2 ${pf.z}`)
+    g.setAttribute('rotation', `0 ${rf.y} 0`)
+    s.appendChild(g)
+    const fiche = plaque(g, { w: 1.7, h: 1.1, dessin: 'fiche', position: '0 0.5 0', donnees: { nom: DOMAINES[0].nom, q: DOMAINES[0].q, indice: '' } })
+    const rangees = [
+      { cle: 'imp', titre: 'Importance', y: -0.22 },
+      { cle: 'sat', titre: 'Satisfaction', y: -0.78 },
+    ]
+    const boutonsNote = []
+    rangees.forEach((r) => {
+      plaque(g, { w: 1.7, h: 0.16, dessin: 'entete', position: `0 ${r.y} 0`, donnees: { texte: r.titre } })
+      for (let v = 1; v <= 5; v++) {
+        const el = plaque(g, {
+          w: 0.26, h: 0.26, dessin: 'bouton', position: `${-0.64 + (v - 1) * 0.32} ${r.y - 0.24} 0`,
+          donnees: { texte: String(v), plein: false },
+          clic: () => { rafraichir(noterDomaine(DOMAINES[sel].nom, r.cle, v)) },
+        })
+        boutonsNote.push({ el, cle: r.cle, v })
+      }
+    })
+
+    // Les sept domaines, en arc devant soi.
+    const boutonsDomaine = DOMAINES.map((d, i) => {
+      const { position, rotation } = surCercle((i - 3) * 16, 3.6, 0)
+      return plaque(s, {
+        w: 0.95, h: 0.28, dessin: 'bouton', position: `${position.x} 0.95 ${position.z}`, rotation: `0 ${rotation.y} 0`,
+        donnees: { texte: d.nom, plein: i === 0 },
+        clic: () => { sel = i; rafraichir(lireDomaines().notes) },
       })
     })
+
+    function rafraichir(notes) {
+      const d = DOMAINES[sel]
+      const n = notes[d.nom]
+      boutonsDomaine.forEach((el, i) => maj(el, { plein: i === sel }))
+      boutonsNote.forEach((b) => maj(b.el, { plein: !!n && n[b.cle] === b.v }))
+      maj(fiche, { nom: d.nom, q: d.q, indice: indiceDomaine(n) })
+      maj(roue, { notes, sel })
+    }
+
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    s.addEventListener('entree-salle', () => rafraichir(lireDomaines().notes))
     return s
   }
 
@@ -1371,7 +1429,7 @@
     }
     salles[id].setAttribute('visible', true)
     // Les pièces fermées (classe, gare) n'ont pas la tour autour d'elles.
-    if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare', 'sante', 'cap'].includes(id))
+    if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare', 'cap'].includes(id))
     salleCourante = id
     salles[id].emit('entree-salle', null, false)
     poserCiel(id)
@@ -1391,7 +1449,6 @@
     construireGare()
     construireObservatoire()
     construireSilence()
-    construireSante()
     construireDomaines()
     construireCap()
     construireTest()
