@@ -1328,6 +1328,8 @@
   const CAMERAS = [
     { nom: 'La Terre vue de la Station spatiale', detail: 'Caméra HD externe de l’ISS, flux officiel de la NASA.', source: 'NASA', lien: 'https://www.youtube.com/watch?v=ROboUHfPUrU' },
     { nom: 'La Terre en 4K depuis l’ISS', detail: 'Les caméras Sen de la Station, en continu.', source: 'Sen', lien: 'https://youtu.be/fO9e9jnhYK8' },
+    { nom: 'Les ports de Lorient et de Groix', detail: 'Plusieurs webcams de Bretagne Sud : ports, plage du Loch, rade.', source: 'Lorient Tourisme', lien: 'https://www.lorientbretagnesudtourisme.fr/fr/pratique/webcam/' },
+    { nom: 'La nature en direct', detail: 'Faune et paysages du monde entier, réseau de caméras Explore.org.', source: 'Explore.org', lien: 'https://explore.org/livecams' },
   ]
 
   function construireObservatoire() {
@@ -1335,7 +1337,7 @@
     plaque(s, { w: 3.0, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Touche une fenêtre : elle s’ouvre dans un onglet.' } })
     CAMERAS.forEach((c, i) => {
       const angle = (i - (CAMERAS.length - 1) / 2) * 26
-      const { position, rotation } = surCercle(angle, 3.4, 0)
+      const { position, rotation } = surCercle(angle, 3.8, 0)
       plaque(s, {
         w: 1.6, h: 1.1, dessin: 'camera',
         position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
