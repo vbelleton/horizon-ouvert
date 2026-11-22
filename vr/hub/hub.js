@@ -1810,16 +1810,41 @@
   // Si on ferme la page depuis les Actualités, ce qui a été vu compte quand même.
   window.addEventListener('pagehide', () => { if (salleCourante === 'actualites') salles.actualites.emit('sortie-salle', null, false) })
 
+  // Recentrer : remet le devant de la personne là où elle regarde maintenant. Utile
+  // allongée : on tourne la tête vers le haut, on appuie, et le Hub se remet droit.
+  // On ne touche qu'au « corps » (rig), pas à la tête : le casque garde sa position.
+  function recentrer() {
+    const cam = document.getElementById('camera').object3D
+    const rig = document.getElementById('rig').object3D
+    const dir = new THREE.Vector3()
+    cam.getWorldDirection(dir)
+    dir.y = 0
+    if (dir.lengthSq() < 1e-6) return
+    dir.normalize()
+    const theta = Math.atan2(-dir.x, -dir.z) // rotation qui amène le regard sur l'avant (-z)
+    rig.rotation.y -= theta
+  }
+
   function brancherManettes() {
     document.querySelectorAll('[laser-controls]').forEach((main) => {
+      // Ce que le rayon survole en ce moment : le survol est fiable même quand le
+      // rayon ne remonte pas la liste « intersectedEls » au moment de la gâchette.
+      const survole = new Set()
+      main.addEventListener('raycaster-intersected', (ev) => survole.add(ev.detail.el))
+      main.addEventListener('raycaster-intersected-cleared', (ev) => survole.delete(ev.detail.el))
       const viser = () => {
         const r = main.components.raycaster
-        const cible = r && r.intersectedEls && r.intersectedEls.find((e) => e.classList.contains('cliquable'))
+        const candidats = [...((r && r.intersectedEls) || []), ...survole]
+        const cible = candidats.find((e) => e.classList.contains('cliquable'))
         if (cible) cible.emit('click', { source: 'gachette' })
       }
       main.addEventListener('triggerdown', viser)
       main.addEventListener('selectstart', viser)
+      // Bouton menu (et X / Y sur les manettes Quest) : recentrer.
+      ;['menudown', 'xbuttondown', 'ybuttondown'].forEach((nom) => main.addEventListener(nom, recentrer))
     })
+    // Sur ordinateur, pour essayer sans casque.
+    window.addEventListener('keydown', (ev) => { if (ev.key === 'r' || ev.key === 'R') recentrer() })
   }
 
   const voile = document.getElementById('voile')
@@ -1827,13 +1852,15 @@
     return new Promise((fin) => {
       voile.setAttribute('visible', true)
       const t0 = performance.now()
-      const pas = (t) => {
-        const k = Math.min((t - t0) / ms, 1)
+      // Pas de requestAnimationFrame ici : en mode casque (WebXR), la page ne reçoit
+      // plus ses images ordinaires, le fondu ne finissait jamais et la salle ne changeait pas.
+      const pas = () => {
+        const k = Math.min((performance.now() - t0) / ms, 1)
         voile.setAttribute('material', 'opacity', de + (a - de) * k)
-        if (k < 1) requestAnimationFrame(pas)
+        if (k < 1) setTimeout(pas, 16)
         else { if (a === 0) voile.setAttribute('visible', false); fin() }
       }
-      requestAnimationFrame(pas)
+      pas()
     })
   }
 
