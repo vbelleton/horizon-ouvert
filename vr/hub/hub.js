@@ -329,6 +329,8 @@
     hub: () => ciel([[0, '#0b1120'], [0.3, '#1d2a48'], [0.46, '#6b5a6e'], [0.5, '#e8b86d'], [0.52, '#3a3b4c'], [1, '#0b0f17']]),
     actualites: () => ciel([[0, '#4f74a8'], [0.35, '#9fbbd8'], [0.49, '#f3e6cf'], [0.51, '#7b8aa0'], [1, '#2b3546']]),
     apprendre: () => ciel([[0, '#2d3f5c'], [0.32, '#6f87a6'], [0.48, '#e9dcc4'], [0.51, '#5d6b78'], [1, '#232b36']]),
+    classe: () => ciel([[0, '#2b2620'], [0.5, '#3b3428'], [1, '#1c1a16']]),
+    gare: () => ciel([[0, '#1b2740'], [0.3, '#5d6f8f'], [0.47, '#e7b98a'], [0.5, '#8c7a6c'], [1, '#1a1f2a']]),
     test: () => ciel([[0, '#05070d'], [0.4, '#0f1a2e'], [0.5, '#2a3d5e'], [0.53, '#0c121d'], [1, '#05070d']]),
   }
 
@@ -365,6 +367,7 @@
   // La tour : plateforme circulaire et garde-corps. L'horizon est peint dans le ciel.
   // Le sol est découpé en petits triangles : un grand triangle qui passe sous la
   // caméra est mal découpé par certains rendus logiciels et masque ce qui est posé dessus.
+  let tourEl = null
   function construireTour(parent) {
     const t = document.createElement('a-entity')
     t.innerHTML = `
@@ -387,6 +390,7 @@
       t.appendChild(p)
     }
     parent.appendChild(t)
+    return t
   }
 
   // ---- Le Hub -----------------------------------------------------------------
@@ -397,6 +401,8 @@
     { id: 'domaines', nom: 'Les 7 domaines', signe: '✦' },
     { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: '#fbe9c6' },
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: '#e3f0dc' },
+    { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: '#f5e6c8' },
+    { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: '#d6e3ee' },
     { id: 'test', nom: 'Salle test', sous: 'Respirer', signe: '∞', actif: true, teinte: '#cfe0f5' },
     { id: 'cap', nom: 'Le Cap', signe: '➶' },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
@@ -420,7 +426,7 @@
     titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
     // Les portails en arc devant soi, les deux actifs au centre.
-    const ecart = 23
+    const ecart = 17
     PORTAILS.forEach((p, i) => {
       const angle = (i - (PORTAILS.length - 1) / 2) * ecart
       const { position, rotation } = surCercle(angle, 4.4, 0)
@@ -784,6 +790,38 @@
     paragraphe(ctx, d.q.e, m, y + H * 0.03, W - 2 * m, H * 0.064, 7)
   }
 
+  // Tableau de gare : l'heure qu'il est, puis les titres du moment (vrais, pas inventés).
+  DESSINS.departs = (ctx, W, H, d) => {
+    rect(ctx, 4, 4, W - 8, H - 8, 14, 'rgba(14,18,26,0.95)', C.or)
+    const m = 40
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.085}px ${SANS}`
+    ctx.fillText('DÉPARTS', m, H * 0.13)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = C.texte
+    ctx.font = `600 ${H * 0.085}px ${SANS}`
+    ctx.fillText(d.heure || '', W - m, H * 0.13)
+    ctx.textAlign = 'left'
+    const lignes = d.lignes || []
+    lignes.forEach((l, i) => {
+      const y = H * 0.27 + i * H * 0.13
+      ctx.fillStyle = C.or
+      ctx.font = `600 ${H * 0.058}px ${SANS}`
+      ctx.fillText(l.heure, m, y)
+      ctx.fillStyle = C.texte
+      ctx.font = `${H * 0.058}px ${SANS}`
+      let t = l.titre
+      while (ctx.measureText(t).width > W - m * 2 - H * 0.36 && t.length > 4) t = t.slice(0, -2) + '…'
+      ctx.fillText(t, m + H * 0.36, y)
+    })
+    if (!lignes.length) {
+      ctx.fillStyle = C.doux
+      ctx.font = `italic ${H * 0.07}px ${SANS}`
+      ctx.fillText(d.sous || 'Chargement des titres…', m, H * 0.4)
+    }
+  }
+
   DESSINS.carteCulture = (ctx, W, H, d) => {
     rect(ctx, 4, 4, W - 8, H - 8, 26, 'rgba(16,21,31,0.88)', null)
     const m = 36
@@ -926,6 +964,103 @@
     return s
   }
 
+  // ---- Une classe ----------------------------------------------------------------
+  //
+  // Pièce fermée : sol, murs, plafond, tableau noir (la leçon du jour, la même
+  // que dans Apprendre), bureaux alignés, une fenêtre sur le dehors.
+
+  function construireClasse() {
+    const s = nouvelleSalle('classe')
+    s.innerHTML = `
+      <a-plane position="0 -0.2 -3" rotation="-90 0 0" width="10" height="8" color="#6b5a43" roughness="0.9"></a-plane>
+      <a-plane position="0 3.2 -3" rotation="90 0 0" width="10" height="8" color="#ece6d6"></a-plane>
+      <a-plane position="0 1.6 -7" rotation="0 0 0" width="10" height="3.2" color="#d8ccb2"></a-plane>
+      <a-plane position="-5 1.6 -3" rotation="0 90 0" width="8" height="3.2" color="#d8ccb2"></a-plane>
+      <a-plane position="5 1.6 -3" rotation="0 -90 0" width="8" height="3.2" color="#d8ccb2"></a-plane>
+      <a-plane position="0 1.6 1" rotation="0 180 0" width="10" height="3.2" color="#d8ccb2"></a-plane>
+      <a-box position="0 1.02 -6.9" width="2.8" height="0.04" depth="0.04" color="#8a7a66"></a-box>
+    `
+    // Fenêtre : un rectangle plus clair dans le mur du fond, ciel derrière.
+    const fenetre = document.createElement('a-plane')
+    fenetre.setAttribute('position', '2.8 1.7 -6.95')
+    fenetre.setAttribute('width', '2.2')
+    fenetre.setAttribute('height', '1.8')
+    fenetre.setAttribute('color', '#9fc3e6')
+    fenetre.setAttribute('material', 'emissive: #9fc3e6; emissiveIntensity: 0.6')
+    s.appendChild(fenetre)
+    // Bureaux : trois rangées de deux.
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+      const b = document.createElement('a-box')
+      b.setAttribute('position', `${-1.2 + c * 2.4} 0.72 ${-4.2 + r * 1.3}`)
+      b.setAttribute('width', '1.1')
+      b.setAttribute('height', '0.05')
+      b.setAttribute('depth', '0.6')
+      b.setAttribute('color', '#8a6a46')
+      s.appendChild(b)
+    }
+    // Tableau : une toile posée sur le mur du fond, à gauche de la fenêtre.
+    plaque(s, { w: 2.6, h: 1.25, dessin: 'savoir', donnees: { q: savoirDuJour() }, position: '-2.0 1.7 -6.9' })
+    // Retour : un bouton devant soi, au sol.
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    return s
+  }
+
+  // ---- Une gare ------------------------------------------------------------------
+  //
+  // Un quai couvert, un train qui passe au loin, et un tableau des départs où
+  // s'affichent les titres du moment, chargés à l'entrée.
+
+  function construireGare() {
+    const s = nouvelleSalle('gare')
+    s.innerHTML = `
+      <a-box position="0 -0.2 -4" width="12" height="0.1" depth="6" color="#7d7770" roughness="0.9"></a-box>
+      <a-box position="0 0.6 -8" width="12" height="1.2" depth="0.2" color="#4a4f5a"></a-box>
+      <a-box position="0 3.9 -4" width="12" height="0.2" depth="8" color="#3a3f4a"></a-box>
+      <a-cylinder position="-5.4 2 -4" radius="0.08" height="4" color="#5c6270"></a-cylinder>
+      <a-cylinder position="5.4 2 -4" radius="0.08" height="4" color="#5c6270"></a-cylinder>
+      <a-box position="0 0.12 -1.8" width="12" height="0.04" depth="0.6" color="#e8c15a"></a-box>
+    `
+    // Quai : un banc.
+    const banc = document.createElement('a-box')
+    banc.setAttribute('position', '3.6 0.35 -3.6')
+    banc.setAttribute('width', '1.8'); banc.setAttribute('height', '0.08'); banc.setAttribute('depth', '0.5')
+    banc.setAttribute('color', '#6e5a40')
+    s.appendChild(banc)
+    // Tableau des départs, sur le pilier de droite.
+    const tableau = plaque(s, { w: 2.6, h: 1.7, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '-2.6 2.1 -7.8' })
+    // Retour au Hub.
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+
+    s.addEventListener('entree-salle', () => chargerDeparts(tableau))
+    const horloge = setInterval(() => { if (salleCourante === 'gare') maj(tableau, { heure: heureCourante() }) }, 30000)
+    s.addEventListener('sortie-salle', () => clearInterval(horloge))
+    return s
+  }
+
+  function heureCourante() {
+    return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date())
+  }
+
+  async function chargerDeparts(tableau) {
+    maj(tableau, { heure: heureCourante(), lignes: [], sous: 'Chargement des titres…' })
+    try {
+      const res = await fetch('/api/actualites', { headers: { accept: 'application/json' } })
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      const donnees = await res.json()
+      const tous = (donnees.rubriques || []).flatMap((r) => r.nouvelles)
+        .filter((n) => n.publie)
+        .sort((a, b) => Date.parse(b.publie) - Date.parse(a.publie))
+        .slice(0, 5)
+      const lignes = tous.map((n) => ({
+        heure: new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(n.publie)),
+        titre: n.titre,
+      }))
+      maj(tableau, { lignes, sous: lignes.length ? '' : 'Aucun titre pour l’instant.' })
+    } catch (e) {
+      maj(tableau, { lignes: [], sous: 'Les titres ne répondent pas pour l’instant.' })
+    }
+  }
+
   // ---- Salle test ------------------------------------------------------------------
 
   function construireTest() {
@@ -1010,6 +1145,8 @@
       salles[salleCourante].setAttribute('visible', false)
     }
     salles[id].setAttribute('visible', true)
+    // Les pièces fermées (classe, gare) n'ont pas la tour autour d'elles.
+    if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare'].includes(id))
     salleCourante = id
     salles[id].emit('entree-salle', null, false)
     poserCiel(id)
@@ -1021,10 +1158,12 @@
 
   function demarrer() {
     scene.object3D.add(sphereCiel)
-    construireTour(scene)
+    tourEl = construireTour(scene)
     construireHub()
     construireActualites()
     construireApprendre()
+    construireClasse()
+    construireGare()
     construireTest()
     brancherManettes()
     const depart = location.hash.slice(1)
