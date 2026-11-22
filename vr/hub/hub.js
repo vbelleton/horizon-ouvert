@@ -1125,6 +1125,7 @@
     { cle: 'corps', intitule: 'Bougé', choix: ['Oui', 'Un peu', 'Non'] },
     { cle: 'energie', intitule: 'Énergie', choix: ['Bonne', 'Correcte', 'Basse'] },
   ]
+  const ACCUEIL_SANTE = 'Trois questions, dix secondes. Pas de montre, pas de score.'
   let memoireSante = null
 
   function aujourdhui() {
@@ -1154,7 +1155,7 @@
 
   function construireSante() {
     const s = nouvelleSalle('sante')
-    plaque(s, { w: 2.8, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Santé', texte: 'Trois questions, dix secondes. Pas de montre, pas de score.' } })
+    const entete = plaque(s, { w: 2.8, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Santé', texte: ACCUEIL_SANTE } })
     const choix = []
     QUESTIONS_SANTE.forEach((q, i) => {
       const y = 2.2 - i * 0.6
@@ -1170,6 +1171,8 @@
     })
     const rafraichir = (reponses) => {
       choix.forEach((k) => maj(k.el, { plein: reponses[k.cle] === k.c }))
+      const toutes = QUESTIONS_SANTE.every((q) => reponses[q.cle])
+      maj(entete, { texte: toutes ? 'Noté pour aujourd’hui. Rien d’autre à faire.' : ACCUEIL_SANTE })
     }
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
     s.addEventListener('entree-salle', () => rafraichir(santeDuJour().reponses))
