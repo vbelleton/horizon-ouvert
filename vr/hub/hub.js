@@ -335,6 +335,7 @@
     silence: () => ciel([[0, '#070b14'], [0.5, '#1b2a44'], [1, '#070b14']]),
     domaines: () => ciel([[0, '#1f2433'], [0.5, '#3c3450'], [1, '#141620']]),
     cap: () => ciel([[0, '#131f33'], [0.45, '#4a6480'], [0.5, '#b58a5c'], [0.52, '#3d4a5c'], [1, '#141a24']]),
+    exercer: () => ciel([[0, '#1e2c3a'], [0.34, '#56708a'], [0.48, '#dfe6cf'], [0.51, '#566a62'], [1, '#1d2620']]),
     test: () => ciel([[0, '#05070d'], [0.4, '#0f1a2e'], [0.5, '#2a3d5e'], [0.53, '#0c121d'], [1, '#05070d']]),
   }
 
@@ -407,7 +408,7 @@
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: '#e3f0dc' },
     { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: '#f5e6c8' },
     { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: '#d6e3ee' },
-    { id: 'test', nom: 'Salle test', sous: 'Respirer', signe: '∞', actif: true, teinte: '#cfe0f5' },
+    { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: '#dcefd8' },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: '#f6e0c2' },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
@@ -806,9 +807,12 @@
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = d.etat === 'juste' ? C.nuit : d.etat === 'eteinte' ? C.doux : C.texte
-    ctx.font = `${H * 0.34}px ${SANS}`
     const marque = d.etat === 'juste' ? '✓  ' : d.etat === 'fausse' ? '·  ' : ''
     let t = marque + (d.texte || '')
+    // On réduit la police (jusqu'aux deux tiers) avant de couper le texte.
+    let taille = H * (d.grand ? 0.42 : 0.34)
+    ctx.font = `${taille}px ${SANS}`
+    while (ctx.measureText(t).width > W - 60 && taille > H * 0.23) { taille *= 0.94; ctx.font = `${taille}px ${SANS}` }
     while (ctx.measureText(t).width > W - 60 && t.length > 4) t = t.slice(0, -2) + '…'
     ctx.fillText(t, 30, H / 2 + 2)
   }
@@ -880,16 +884,15 @@
     ctx.fillText(d.heure || '', W - m, H * 0.13)
     ctx.textAlign = 'left'
     const lignes = d.lignes || []
+    // Chaque titre sur deux lignes au plus, coupé entre deux mots (jamais au milieu d'un mot).
     lignes.forEach((l, i) => {
-      const y = H * 0.27 + i * H * 0.13
+      const y = H * 0.26 + i * H * 0.145
       ctx.fillStyle = C.or
-      ctx.font = `600 ${H * 0.058}px ${SANS}`
+      ctx.font = `600 ${H * 0.055}px ${SANS}`
       ctx.fillText(l.heure, m, y)
       ctx.fillStyle = C.texte
-      ctx.font = `${H * 0.058}px ${SANS}`
-      let t = l.titre
-      while (ctx.measureText(t).width > W - m * 2 - H * 0.36 && t.length > 4) t = t.slice(0, -2) + '…'
-      ctx.fillText(t, m + H * 0.36, y)
+      ctx.font = `${H * 0.055}px ${SANS}`
+      paragraphe(ctx, l.titre, m + H * 0.34, y, W - m * 2 - H * 0.34, H * 0.062, 2)
     })
     if (!lignes.length) {
       ctx.fillStyle = C.doux
@@ -1031,6 +1034,362 @@
       } else if (mode === 'reponse') {
         rang++
         if (rang < serie.length) poser()
+        else fin()
+      }
+    }
+
+    s.addEventListener('entree-salle', () => { if (mode !== 'question' && mode !== 'reponse') accueil() })
+    accueil()
+    return s
+  }
+
+  // ---- S'exercer -------------------------------------------------------------------
+  //
+  // Calcul, maths du collège, géométrie, raisonnement : des exercices fabriqués à la
+  // volée par exercices.js, donc sans fin. Chaque compétence a 5 paliers ; deux justes
+  // de suite font monter, deux erreurs de suite font redescendre. Après chaque réponse,
+  // la méthode ; après une erreur, un autre exercice du même type tout de suite, pour
+  // appliquer la méthode qu'on vient de lire. Pas de note globale ni de série : une
+  // carte par compétence qui dit où reprendre. L'état reste dans ce navigateur.
+
+  const EX = window.EXERCICES
+  const CLE_EX = 'horizon-ouvert.exercer.v1'
+  const SERIE_EX = 10
+  let memEx = { c: {} }
+  let memExLisible = true
+  try {
+    const brut = localStorage.getItem(CLE_EX)
+    if (brut) memEx = JSON.parse(brut)
+    if (!memEx || typeof memEx.c !== 'object') throw new Error('format')
+  } catch (e) {
+    // Ne jamais écraser ce qu'on n'a pas réussi à lire.
+    memExLisible = false
+    memEx = { c: {} }
+    console.warn('[hub] paliers illisibles, ils ne seront pas modifiés', e)
+  }
+  function noterEx(id, juste) {
+    memEx.c[id] = EX.apres(memEx.c[id], juste)
+    if (!memExLisible) return
+    try { localStorage.setItem(CLE_EX, JSON.stringify(memEx)) } catch (e) { /* stockage indisponible : la séance continue */ }
+  }
+  const palier = (id) => (memEx.c[id] ? memEx.c[id].niv : 1)
+
+  // La prochaine compétence : d'abord un premier exercice dans celles jamais
+  // abordées (dans l'ordre du programme), puis la plus basse en palier, en
+  // donnant la priorité à ce qui vient d'être raté, sans répéter la précédente.
+  function prochaineCompetence(theme, precedente) {
+    const liste = EX.COMPETENCES.filter((c) => !theme || c.theme === theme)
+    const jamais = liste.filter((c) => !memEx.c[c.id] && c.id !== precedente)
+    if (jamais.length) return jamais[0].id
+    const autres = liste.filter((c) => c.id !== precedente)
+    const candidates = autres.length ? autres : liste
+    const poids = (c) => { const e = memEx.c[c.id]; return e.niv + (e.suite < 0 ? -1 : 0) + Math.random() * 1.5 }
+    return candidates.slice().sort((a, b) => poids(a) - poids(b))[0].id
+  }
+
+  function carteExercer(theme) {
+    const liste = theme
+      ? EX.COMPETENCES.filter((c) => c.theme === theme)
+      // Au plus utile : les compétences les plus basses, celles déjà abordées d'abord.
+      : EX.COMPETENCES.slice().sort((a, b) => (memEx.c[a.id] ? memEx.c[a.id].niv : 9) - (memEx.c[b.id] ? memEx.c[b.id].niv : 9)).slice(0, 7)
+    return liste.map((c) => {
+      const e = memEx.c[c.id]
+      return { nom: c.nom, niv: e ? e.niv : 0, detail: e ? `palier ${e.niv} sur ${EX.PALIERS}` : 'pas encore abordé' }
+    })
+  }
+
+  // Une figure de géométrie, dessinée dans la boîte (x, y, w, h).
+  function figure(ctx, f, x, y, w, h) {
+    const trait = '#d9dde4'
+    ctx.save()
+    ctx.strokeStyle = trait
+    ctx.lineWidth = 4
+    ctx.lineJoin = 'round'
+    const pad = Math.min(w, h) * 0.14
+    const etiquette = (t, px, py, align) => {
+      if (!t) return
+      ctx.fillStyle = t === '?' ? C.or : C.texte
+      ctx.font = `600 ${Math.min(w, h) * (t === '?' ? 0.13 : 0.1)}px ${SANS}`
+      ctx.textAlign = align || 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(t, px, py)
+    }
+    const poly = (pts) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.stroke() }
+    const pointille = (x1, y1, x2, y2) => { ctx.save(); ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore() }
+    const L = x + pad, R = x + w - pad, T = y + pad, B = y + h - pad
+    if (f.t === 'triangleRect') {
+      poly([[L, B], [R, B], [L, T]])
+      if (!f.douteux) { const k = Math.min(w, h) * 0.07; ctx.lineWidth = 3; ctx.strokeRect(L, B - k, k, k) }
+      etiquette(f.a, (L + R) / 2, B + pad * 0.5)
+      etiquette(f.b, L - pad * 0.5, (T + B) / 2)
+      etiquette(f.c, (L + R) / 2 + pad * 0.5, (T + B) / 2 - pad * 0.3, 'left')
+    } else if (f.t === 'triangle') {
+      const sx = L + (R - L) * 0.35
+      poly([[L, B], [R, B], [sx, T]])
+      pointille(sx, T, sx, B)
+      etiquette(f.base, (L + R) / 2, B + pad * 0.5)
+      etiquette(f.h, sx + pad * 0.15, (T + B) / 2, 'left')
+    } else if (f.t === 'angles') {
+      const sx = f.iso ? (L + R) / 2 : L + (R - L) * 0.32
+      poly([[L, B], [R, B], [sx, T]])
+      etiquette(f.A, L + pad * 1.1, B - pad * 0.35)
+      etiquette(f.B, R - pad * 1.1, B - pad * 0.35)
+      etiquette(f.C, sx, T + pad * 0.85)
+    } else if (f.t === 'rectangle') {
+      poly([[L, T + pad * 0.6], [R, T + pad * 0.6], [R, B - pad * 0.6], [L, B - pad * 0.6]])
+      etiquette(f.L, (L + R) / 2, B - pad * 0.1)
+      etiquette(f.l, R + pad * 0.12, (T + B) / 2, 'left')
+    } else if (f.t === 'trapeze') {
+      const d = (R - L) * 0.22
+      poly([[L, B], [R, B], [R - d * 0.6, T], [L + d, T]])
+      pointille(L + d, T, L + d, B)
+      etiquette(f.B, (L + R) / 2, B + pad * 0.5)
+      etiquette(f.b, (L + R) / 2, T - pad * 0.45)
+      etiquette(f.h, L + d + pad * 0.15, (T + B) / 2, 'left')
+    } else if (f.t === 'cercle') {
+      const cx = (L + R) / 2, cy = (T + B) / 2, r = Math.min(R - L, B - T) / 2
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke()
+      ctx.fillStyle = trait; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill()
+      if (f.inscrit) {
+        const p1 = [cx + r * Math.cos(2.6), cy + r * Math.sin(2.6)], p2 = [cx + r * Math.cos(0.55), cy + r * Math.sin(0.55)], s = [cx + r * Math.cos(-1.7), cy + r * Math.sin(-1.7)]
+        ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(cx, cy); ctx.lineTo(...p2); ctx.stroke()
+        ctx.strokeStyle = C.or; ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...s); ctx.lineTo(...p2); ctx.stroke()
+        etiquette('?', s[0], s[1] + pad * 0.7)
+      } else {
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r, cy); ctx.stroke()
+        etiquette(f.r, cx + r / 2, cy - pad * 0.35)
+      }
+    } else if (f.t === 'thales') {
+      const A = [x + w * 0.5, T], Bp = [L, B], Cp = [R, B]
+      const k = 0.45
+      const M = [A[0] + (Bp[0] - A[0]) * k, A[1] + (Bp[1] - A[1]) * k], N = [A[0] + (Cp[0] - A[0]) * k, A[1] + (Cp[1] - A[1]) * k]
+      poly([A, Bp, Cp])
+      ctx.strokeStyle = C.or
+      ctx.beginPath(); ctx.moveTo(...M); ctx.lineTo(...N); ctx.stroke()
+      etiquette('A', A[0], A[1] - pad * 0.45)
+      etiquette('B', Bp[0] - pad * 0.35, Bp[1] + pad * 0.3)
+      etiquette('C', Cp[0] + pad * 0.35, Cp[1] + pad * 0.3)
+      etiquette('M', M[0] - pad * 0.45, M[1])
+      etiquette('N', N[0] + pad * 0.45, N[1])
+    }
+    ctx.restore()
+  }
+
+  // Nombre de lignes qu'un texte occupe à la police courante.
+  function nbLignes(ctx, texte, largeur) {
+    let n = 0
+    let ligne = ''
+    for (const mot of String(texte || '').split(/\s+/).filter(Boolean)) {
+      const essai = ligne ? ligne + ' ' + mot : mot
+      if (ctx.measureText(essai).width > largeur && ligne) { n++; ligne = mot } else ligne = essai
+    }
+    return n + (ligne ? 1 : 0)
+  }
+  // Écrit un texte dans une hauteur donnée, en réduisant la police s'il le faut :
+  // la méthode doit se lire en entier, jamais coupée.
+  function ajuste(ctx, texte, x, y, largeur, hauteur, grande, petite, style) {
+    let t = grande
+    for (; t > petite; t *= 0.93) {
+      ctx.font = `${style || ''} ${t}px ${SERIF}`
+      if (nbLignes(ctx, texte, largeur) * t * 1.24 <= hauteur) break
+    }
+    ctx.font = `${style || ''} ${t}px ${SERIF}`
+    return paragraphe(ctx, texte, x, y + t * 0.9, largeur, t * 1.24, Math.max(1, Math.floor(hauteur / (t * 1.24))))
+  }
+
+  DESSINS.exercice = (ctx, W, H, d) => {
+    rect(ctx, 4, 4, W - 8, H - 8, 28, 'rgba(16,21,31,0.94)', C.or)
+    const m = 50
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = C.or
+    ctx.font = `${H * 0.06}px ${SANS}`
+    ctx.fillText(d.sur || '', m, H * 0.1)
+    const avecFigure = !!d.fig
+    if (avecFigure) figure(ctx, d.fig, W * 0.64, H * 0.12, W * 0.33, H * 0.44)
+    const enReponse = !!d.verdict
+    // La question : grande tant qu'on cherche, plus petite quand la méthode s'affiche.
+    ctx.fillStyle = C.texte
+    const hautQ = enReponse ? (avecFigure ? H * 0.44 : H * 0.26) : H * 0.8
+    let y = ajuste(ctx, d.titre, m, H * 0.13, avecFigure ? W * 0.6 - m : W - 2 * m, hautQ, H * (enReponse ? 0.085 : 0.12), H * 0.055, '600')
+    if (avecFigure && enReponse) y = Math.max(y, H * 0.58)
+    if (enReponse) {
+      ctx.fillStyle = d.ton === 'juste' ? C.sauge : C.or
+      ctx.font = `600 ${H * 0.07}px ${SANS}`
+      y = paragraphe(ctx, d.verdict, m, y + H * 0.04, W - 2 * m, H * 0.08, 2)
+    }
+    if (d.texte) {
+      ctx.fillStyle = '#d9dde4'
+      ajuste(ctx, d.texte, m, y - H * 0.03, W - 2 * m, H * 0.96 - y, H * 0.075, H * 0.042)
+    }
+  }
+
+  DESSINS.carteExercer = (ctx, W, H, d) => {
+    rect(ctx, 4, 4, W - 8, H - 8, 26, 'rgba(16,21,31,0.88)', null)
+    const m = 36
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.048}px ${SANS}`
+    ctx.fillText('OÙ J’EN SUIS · ' + (d.titre || '').toUpperCase(), m, H * 0.09)
+    const lignes = d.lignes || []
+    const pas = Math.min((H * 0.84) / Math.max(lignes.length, 1), H * 0.2)
+    const r = H * 0.014
+    lignes.forEach((l, i) => {
+      const y = H * 0.21 + i * pas
+      ctx.fillStyle = C.texte
+      ctx.font = `600 ${H * 0.052}px ${SANS}`
+      ctx.fillText(l.nom, m, y)
+      // Cinq points : le palier atteint. Ni score, ni total.
+      for (let k = 0; k < EX.PALIERS; k++) {
+        ctx.beginPath()
+        ctx.arc(m + r + k * r * 3.2, y + H * 0.045, r, 0, Math.PI * 2)
+        if (k < l.niv) { ctx.fillStyle = C.sauge; ctx.fill() } else { ctx.strokeStyle = C.eteint; ctx.lineWidth = 3; ctx.stroke() }
+      }
+      ctx.fillStyle = C.doux
+      ctx.font = `${H * 0.042}px ${SANS}`
+      ctx.fillText(l.detail, m + EX.PALIERS * r * 3.2 + r, y + H * 0.06)
+    })
+  }
+
+  function construireExercer() {
+    const s = nouvelleSalle('exercer')
+    if (!EX) return s
+    const panneau = plaque(s, { w: 2.6, h: 1.35, dessin: 'exercice', position: '0 2.1 -2.6' })
+    const choix = [0, 1, 2, 3].map((k) => plaque(s, {
+      w: 1.28, h: 0.22, dessin: 'choix', donnees: { grand: true }, position: `${k % 2 ? 0.66 : -0.66} ${1.24 - Math.floor(k / 2) * 0.27} -2.5`,
+      clic: () => repondre(k),
+    }))
+    const action = plaque(s, { w: 1.3, h: 0.2, dessin: 'bouton', donnees: { texte: 'Commencer', plein: true }, position: '0 0.66 -2.35', rotation: '-20 0 0', clic: () => agir() })
+
+    // À gauche : que travailler.
+    const gauche = surCercle(-58, 2.8, 0)
+    const g = document.createElement('a-entity')
+    g.setAttribute('position', gauche.position)
+    g.setAttribute('rotation', gauche.rotation)
+    s.appendChild(g)
+    plaque(g, { w: 1.3, h: 0.18, dessin: 'entete', donnees: { texte: 'Travailler' }, position: '0 2.44 0' })
+    const themes = [{ id: null, nom: 'Au plus utile' }, ...EX.THEMES]
+    const boutons = themes.map((t, i) => ({ t, el: plaque(g, { w: 1.3, h: 0.22, dessin: 'bouton', donnees: { texte: t.nom, plein: i === 0 }, position: `0 ${2.18 - i * 0.28} 0`, clic: () => choisirTheme(t.id) }) }))
+    plaque(g, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 0', rotation: '-20 0 0', clic: () => allerA('hub') })
+
+    // À droite : où j'en suis.
+    const droite = surCercle(58, 2.8, 0)
+    const dr = document.createElement('a-entity')
+    dr.setAttribute('position', droite.position)
+    dr.setAttribute('rotation', droite.rotation)
+    s.appendChild(dr)
+    const carte = plaque(dr, { w: 1.5, h: 1.5, dessin: 'carteExercer', position: '0 1.7 0' })
+
+    let theme = null
+    let mode = 'accueil' // accueil | question | reponse | fin
+    let ex = null
+    let ordre = []
+    let rang = 0
+    let precedente = null
+    let rate = false
+    let depart = {} // paliers au début de la série, pour dire ce qui a bougé
+
+    const nomTheme = () => (theme ? EX.THEMES.find((t) => t.id === theme).nom : 'Au plus utile')
+    const rafraichirCarte = () => maj(carte, { titre: nomTheme(), lignes: carteExercer(theme) })
+
+    function montrerChoix(oui) {
+      choix.forEach((el) => { el.setAttribute('visible', oui); el.dataset.clic = oui && mode === 'question' ? '1' : '' })
+      rafraichirCliquables()
+    }
+    function montrerAction(texte, plein) {
+      maj(action, { texte, plein })
+      action.setAttribute('visible', true)
+      action.dataset.clic = '1'
+      rafraichirCliquables()
+    }
+
+    function accueil() {
+      mode = 'accueil'
+      maj(panneau, {
+        sur: 'S’exercer · ' + nomTheme(),
+        titre: 'Calcul, maths, géométrie, raisonnement : sans fin.',
+        fig: null, verdict: '',
+        texte: 'Les exercices sont fabriqués à la volée, il y en a toujours un nouveau. Chaque compétence a 5 paliers : deux réponses justes de suite font monter, deux erreurs font redescendre. '
+          + 'Après chaque réponse, la méthode ; après une erreur, un autre du même type tout de suite, pour l’appliquer. Choisis à gauche quoi travailler.'
+          + (memExLisible ? '' : ' (Tes paliers n’ont pas pu être lus : cette séance ne sera pas enregistrée.)'),
+      })
+      montrerAction('Commencer', true)
+      montrerChoix(false)
+      rafraichirCarte()
+    }
+
+    function choisirTheme(id) {
+      theme = id
+      boutons.forEach((b) => maj(b.el, { plein: b.t.id === id }))
+      rafraichirCarte()
+      // Changer de thème en cours de route : on repart sur une nouvelle série.
+      if (mode === 'question' || mode === 'reponse') nouvelleSerie()
+      else maj(panneau, { sur: 'S’exercer · ' + nomTheme() })
+    }
+
+    function nouvelleSerie() {
+      rang = 0
+      precedente = null
+      rate = false
+      depart = Object.fromEntries(EX.COMPETENCES.map((c) => [c.id, memEx.c[c.id] ? memEx.c[c.id].niv : 0]))
+      poser()
+    }
+
+    function poser() {
+      mode = 'question'
+      const id = rate && precedente ? precedente : prochaineCompetence(theme, precedente)
+      // Jamais deux fois de suite la même question.
+      const avant = ex && ex.q
+      for (let i = 0; i < 6 && (!ex || ex.q === avant); i++) ex = EX.generer(id, palier(id))
+      const comp = EX.COMPETENCES.find((c) => c.id === id)
+      ordre = melanger([0, 1, 2, 3])
+      maj(panneau, {
+        sur: `${comp.nom} · palier ${ex.n} · ${rang + 1} sur ${SERIE_EX}` + (rate ? ' · un autre du même type' : ''),
+        titre: ex.q, fig: ex.fig || null, verdict: '', texte: '', ton: null,
+      })
+      choix.forEach((el, k) => maj(el, { texte: ex.r[ordre[k]], etat: '' }))
+      action.setAttribute('visible', false)
+      action.dataset.clic = ''
+      montrerChoix(true)
+    }
+
+    function repondre(k) {
+      if (mode !== 'question') return
+      mode = 'reponse'
+      const juste = ordre[k] === 0
+      const avant = palier(ex.c)
+      noterEx(ex.c, juste)
+      const apres = palier(ex.c)
+      precedente = ex.c
+      rate = !juste
+      choix.forEach((el, i) => maj(el, { etat: ordre[i] === 0 ? 'juste' : i === k ? 'fausse' : 'eteinte' }))
+      const bouge = apres > avant ? ` Palier ${apres} : la suite sera un peu plus difficile.` : apres < avant ? ` On redescend au palier ${apres} pour consolider.` : ''
+      maj(panneau, { verdict: (juste ? 'Oui.' : `C’était : ${ex.r[0]}.`) + bouge, texte: ex.e, ton: juste ? 'juste' : null })
+      rafraichirCarte()
+      montrerAction(rang + 1 < SERIE_EX ? (juste ? 'Suivant' : 'Un autre du même type') : 'Terminer', true)
+      montrerChoix(true)
+    }
+
+    function fin() {
+      mode = 'fin'
+      const montees = EX.COMPETENCES.filter((c) => memEx.c[c.id] && memEx.c[c.id].niv > Math.max(depart[c.id], 1))
+        .map((c) => `${c.nom} : palier ${Math.max(depart[c.id], 1)} → ${memEx.c[c.id].niv}`)
+      maj(panneau, {
+        sur: 'S’exercer · ' + nomTheme(),
+        titre: 'Dix de faits.',
+        fig: null, verdict: '', ton: null,
+        texte: (montees.length ? 'Ce qui a progressé : ' + montees.join(' ; ') + '. ' : '')
+          + 'Tu peux continuer : il y en a toujours d’autres. La carte à droite montre où reprendre ; un palier bas est un bon prochain pas.',
+      })
+      montrerAction('Encore dix', false)
+      montrerChoix(false)
+    }
+
+    function agir() {
+      if (mode === 'accueil' || mode === 'fin') nouvelleSerie()
+      else if (mode === 'reponse') {
+        rang++
+        if (rang < SERIE_EX) poser()
         else fin()
       }
     }
@@ -1500,6 +1859,7 @@
     construireHub()
     construireActualites()
     construireApprendre()
+    construireExercer()
     construireClasse()
     construireGare()
     construireObservatoire()
