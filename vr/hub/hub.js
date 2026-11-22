@@ -331,6 +331,10 @@
     apprendre: () => ciel([[0, '#2d3f5c'], [0.32, '#6f87a6'], [0.48, '#e9dcc4'], [0.51, '#5d6b78'], [1, '#232b36']]),
     classe: () => ciel([[0, '#2b2620'], [0.5, '#3b3428'], [1, '#1c1a16']]),
     gare: () => ciel([[0, '#1b2740'], [0.3, '#5d6f8f'], [0.47, '#e7b98a'], [0.5, '#8c7a6c'], [1, '#1a1f2a']]),
+    silence: () => ciel([[0, '#070b14'], [0.5, '#1b2a44'], [1, '#070b14']]),
+    sante: () => ciel([[0, '#1a2e2a'], [0.5, '#3d5f55'], [1, '#121c1a']]),
+    domaines: () => ciel([[0, '#1f2433'], [0.5, '#3c3450'], [1, '#141620']]),
+    cap: () => ciel([[0, '#131f33'], [0.45, '#4a6480'], [0.5, '#b58a5c'], [0.52, '#3d4a5c'], [1, '#141a24']]),
     test: () => ciel([[0, '#05070d'], [0.4, '#0f1a2e'], [0.5, '#2a3d5e'], [0.53, '#0c121d'], [1, '#05070d']]),
   }
 
@@ -396,15 +400,15 @@
   // ---- Le Hub -----------------------------------------------------------------
 
   const PORTAILS = [
-    { id: 'silence', nom: 'Silence', signe: '◯' },
-    { id: 'sante', nom: 'Santé', signe: '♡' },
-    { id: 'domaines', nom: 'Les 7 domaines', signe: '✦' },
+    { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: '#cfd9ee' },
+    { id: 'sante', nom: 'Santé', sous: 'Trois questions, dix secondes', signe: '♡', actif: true, teinte: '#d3ebe2' },
+    { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: '#e0d6ef' },
     { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: '#fbe9c6' },
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: '#e3f0dc' },
     { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: '#f5e6c8' },
     { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: '#d6e3ee' },
     { id: 'test', nom: 'Salle test', sous: 'Respirer', signe: '∞', actif: true, teinte: '#cfe0f5' },
-    { id: 'cap', nom: 'Le Cap', signe: '➶' },
+    { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: '#f6e0c2' },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
@@ -1063,6 +1067,179 @@
 
   // ---- Salle test ------------------------------------------------------------------
 
+  // ---- Silence -------------------------------------------------------------------
+  //
+  // Une sphère qui respire, et une minute sans rien à faire, avec un compte à rebours
+  // discret. Rien n'est enregistré.
+
+  function construireSilence() {
+    const s = nouvelleSalle('silence')
+    s.innerHTML = `
+      <a-sphere radius="0.5" position="0 1.95 -3.5" segments-width="48" segments-height="24"
+        material="color: #b9c9e6; emissive: #7f98c4; emissiveIntensity: 0.35; roughness: 0.4"
+        animation="property: scale; from: 0.8 0.8 0.8; to: 1.25 1.25 1.25; dir: alternate; loop: true; dur: 9000; easing: easeInOutSine"></a-sphere>
+    `
+    const titre = plaque(s, { w: 2.4, h: 0.9, dessin: 'texte', position: '0 2.85 -3.2', donnees: { titre: 'Silence', texte: 'Rien à faire. Laisse la sphère respirer.' } })
+    let horloge = null
+    let fin = 0
+    const arreter = () => { if (horloge) clearInterval(horloge); horloge = null }
+    const tic = () => {
+      const reste = Math.max(0, Math.ceil((fin - Date.now()) / 1000))
+      if (reste === 0) {
+        arreter()
+        maj(titre, { titre: 'Silence', texte: 'Fin de la minute. Rien à noter.' })
+        maj(minuteur, { texte: 'Une minute' })
+      } else {
+        maj(titre, { titre: 'Silence', texte: `Encore ${reste} s. Rien à faire.` })
+      }
+    }
+    const minuteur = plaque(s, {
+      w: 1.6, h: 0.5, dessin: 'bouton', position: '0 0.95 -2.6', rotation: '-25 0 0',
+      donnees: { texte: 'Une minute' },
+      clic: () => {
+        if (horloge) return
+        fin = Date.now() + 60000
+        maj(minuteur, { texte: 'En cours…' })
+        tic()
+        horloge = setInterval(tic, 1000)
+      },
+    })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    s.addEventListener('sortie-salle', () => {
+      arreter()
+      maj(minuteur, { texte: 'Une minute' })
+      maj(titre, { titre: 'Silence', texte: 'Rien à faire. Laisse la sphère respirer.' })
+    })
+    return s
+  }
+
+  // ---- Santé ---------------------------------------------------------------------
+  //
+  // Trois questions, dix secondes, sans montre. Pas de score, pas de série : seulement
+  // la réponse du jour, gardée dans ce navigateur. Si le stockage ne se lit pas, on
+  // garde la réponse en mémoire et on n'écrit rien par-dessus.
+
+  const CLE_SANTE = 'horizon-ouvert.sante.v1'
+  const QUESTIONS_SANTE = [
+    { cle: 'sommeil', intitule: 'Sommeil', choix: ['Bien', 'Moyen', 'Mal'] },
+    { cle: 'corps', intitule: 'Bougé', choix: ['Oui', 'Un peu', 'Non'] },
+    { cle: 'energie', intitule: 'Énergie', choix: ['Bonne', 'Correcte', 'Basse'] },
+  ]
+  const ACCUEIL_SANTE = 'Trois questions, dix secondes. Pas de montre, pas de score.'
+  let memoireSante = null
+
+  function aujourdhui() {
+    return new Date().toLocaleDateString('sv-SE') // AAAA-MM-JJ, au fuseau local
+  }
+
+  function santeDuJour() {
+    const jour = aujourdhui()
+    try {
+      const d = JSON.parse(localStorage.getItem(CLE_SANTE) || 'null')
+      memoireSante = null
+      return { lisible: true, reponses: d && d.jour === jour && d.reponses ? d.reponses : {} }
+    } catch (e) {
+      if (!memoireSante || memoireSante.jour !== jour) memoireSante = { jour, reponses: {} }
+      return { lisible: false, reponses: memoireSante.reponses }
+    }
+  }
+
+  function noterSante(cle, valeur) {
+    const etat = santeDuJour()
+    etat.reponses[cle] = valeur
+    if (etat.lisible) {
+      try { localStorage.setItem(CLE_SANTE, JSON.stringify({ jour: aujourdhui(), reponses: etat.reponses })) } catch (e) { /* rien à faire */ }
+    }
+    return etat.reponses
+  }
+
+  function construireSante() {
+    const s = nouvelleSalle('sante')
+    const entete = plaque(s, { w: 2.8, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Santé', texte: ACCUEIL_SANTE } })
+    const choix = []
+    QUESTIONS_SANTE.forEach((q, i) => {
+      const y = 2.2 - i * 0.6
+      plaque(s, { w: 1.6, h: 0.36, dessin: 'bouton', position: `-2.9 ${y} -3`, donnees: { texte: q.intitule } })
+      q.choix.forEach((c, j) => {
+        const el = plaque(s, {
+          w: 1.0, h: 0.34, dessin: 'bouton', position: `${-1.2 + j * 1.2} ${y} -3`,
+          donnees: { texte: c, plein: false },
+          clic: () => { const reponses = noterSante(q.cle, c); rafraichir(reponses) },
+        })
+        choix.push({ el, cle: q.cle, c })
+      })
+    })
+    const rafraichir = (reponses) => {
+      choix.forEach((k) => maj(k.el, { plein: reponses[k.cle] === k.c }))
+      const toutes = QUESTIONS_SANTE.every((q) => reponses[q.cle])
+      maj(entete, { texte: toutes ? 'Noté pour aujourd’hui. Rien d’autre à faire.' : ACCUEIL_SANTE })
+    }
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    s.addEventListener('entree-salle', () => rafraichir(santeDuJour().reponses))
+    return s
+  }
+
+  // ---- Les 7 domaines ------------------------------------------------------------
+  //
+  // Sept repères autour de la personne. Toucher un domaine affiche une seule question,
+  // pour se poser, sans note ni score.
+
+  const DOMAINES_QUESTIONS = [
+    { nom: 'Santé', q: 'Qu’est-ce qui prend soin de mon corps cette semaine ?' },
+    { nom: 'Relations', q: 'Qui ai-je envie de rejoindre, et qui ai-je oublié ?' },
+    { nom: 'Finances', q: 'Mon argent sert-il ce qui compte pour moi ?' },
+    { nom: 'Temps', q: 'Où est passé mon temps, et que voudrais-je lui donner ?' },
+    { nom: 'Responsabilités', q: 'Quel engagement ai-je pris que je veux tenir ?' },
+    { nom: 'Croissance', q: 'Qu’est-ce que j’apprends en ce moment ?' },
+    { nom: 'Vie spirituelle', q: 'Qu’est-ce qui donne du sens à mes journées ?' },
+  ]
+
+  function construireDomaines() {
+    const s = nouvelleSalle('domaines')
+    const centre = plaque(s, { w: 3.0, h: 1.2, dessin: 'texte', position: '0 2.6 -2.6', donnees: { titre: 'Les 7 domaines', texte: 'Touche un domaine pour te poser une question. Rien à noter.' } })
+    DOMAINES_QUESTIONS.forEach((d, i) => {
+      const angle = (i - 3) * 17
+      const { position, rotation } = surCercle(angle, 4.2, 0)
+      plaque(s, {
+        w: 1.8, h: 0.6, dessin: 'texte',
+        position: `${position.x} 1.1 ${position.z}`,
+        rotation: `0 ${rotation.y} 0`,
+        donnees: { titre: d.nom, texte: '' },
+        clic: () => maj(centre, { titre: d.nom, texte: d.q }),
+      })
+    })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    return s
+  }
+
+  // ---- Le Cap --------------------------------------------------------------------
+  //
+  // Un promontoire au bord du ciel, pour se remettre d'aplomb. Une question à la fois.
+
+  const QUESTIONS_CAP = [
+    'Quelle est la prochaine étape ?',
+    'Qu’est-ce que je laisse passer en ce moment ?',
+    'Qu’est-ce qui compte vraiment cette semaine ?',
+    'De quoi ai-je besoin pour tenir le cap ?',
+  ]
+
+  function construireCap() {
+    const s = nouvelleSalle('cap')
+    s.innerHTML = `
+      <a-cylinder position="0 -0.4 -4" radius="3.2" height="0.8" segments-radial="24" color="#5a4a3c" roughness="0.95"></a-cylinder>
+      <a-cylinder position="-3 2 -7" radius="0.05" height="4" color="#cbd3df"></a-cylinder>
+    `
+    plaque(s, { w: 3.0, h: 1.2, dessin: 'texte', position: '0 2.8 -3.2', donnees: { titre: 'Le Cap', texte: 'Voir clairement. Discerner sereinement. Garder le cap.' } })
+    let k = 0
+    const question = plaque(s, { w: 2.6, h: 0.9, dessin: 'texte', position: '0 1.6 -3.2', donnees: { titre: 'Question', texte: QUESTIONS_CAP[0] } })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Autre question' }, position: '-0.7 0.7 -1.6', rotation: '-20 0 0', clic: () => {
+      k = (k + 1) % QUESTIONS_CAP.length
+      maj(question, { titre: 'Question', texte: QUESTIONS_CAP[k] })
+    } })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0.7 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    return s
+  }
+
   function construireTest() {
     const s = nouvelleSalle('test')
     s.innerHTML = `
@@ -1146,7 +1323,7 @@
     }
     salles[id].setAttribute('visible', true)
     // Les pièces fermées (classe, gare) n'ont pas la tour autour d'elles.
-    if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare'].includes(id))
+    if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare', 'sante', 'cap'].includes(id))
     salleCourante = id
     salles[id].emit('entree-salle', null, false)
     poserCiel(id)
@@ -1164,6 +1341,10 @@
     construireApprendre()
     construireClasse()
     construireGare()
+    construireSilence()
+    construireSante()
+    construireDomaines()
+    construireCap()
     construireTest()
     brancherManettes()
     const depart = location.hash.slice(1)
