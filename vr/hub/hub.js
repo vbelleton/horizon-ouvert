@@ -331,6 +331,7 @@
     apprendre: () => ciel([[0, '#2d3f5c'], [0.32, '#6f87a6'], [0.48, '#e9dcc4'], [0.51, '#5d6b78'], [1, '#232b36']]),
     classe: () => ciel([[0, '#2b2620'], [0.5, '#3b3428'], [1, '#1c1a16']]),
     gare: () => ciel([[0, '#1b2740'], [0.3, '#5d6f8f'], [0.47, '#e7b98a'], [0.5, '#8c7a6c'], [1, '#1a1f2a']]),
+    observatoire: () => ciel([[0, '#04060c'], [0.4, '#0b1630'], [0.5, '#27406b'], [0.53, '#080d18'], [1, '#04060c']]),
     silence: () => ciel([[0, '#070b14'], [0.5, '#1b2a44'], [1, '#070b14']]),
     sante: () => ciel([[0, '#1a2e2a'], [0.5, '#3d5f55'], [1, '#121c1a']]),
     domaines: () => ciel([[0, '#1f2433'], [0.5, '#3c3450'], [1, '#141620']]),
@@ -403,6 +404,7 @@
     { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: '#cfd9ee' },
     { id: 'sante', nom: 'Santé', sous: 'Trois questions, dix secondes', signe: '♡', actif: true, teinte: '#d3ebe2' },
     { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: '#e0d6ef' },
+    { id: 'observatoire', nom: 'Observatoire', sous: 'Le monde en direct', signe: '◎', actif: true, teinte: '#cfe6ef' },
     { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: '#fbe9c6' },
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: '#e3f0dc' },
     { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: '#f5e6c8' },
@@ -795,6 +797,25 @@
   }
 
   // Tableau de gare : l'heure qu'il est, puis les titres du moment (vrais, pas inventés).
+  // Une caméra : une fenêtre sur le monde, qui s'ouvre dans un onglet.
+  DESSINS.camera = (ctx, W, H, d) => {
+    rect(ctx, 4, 4, W - 8, H - 8, 18, 'rgba(10,15,26,0.95)', C.or)
+    const m = 28
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.sauge
+    ctx.font = `600 ${H * 0.085}px ${SANS}`
+    ctx.fillText('● CAMÉRA PUBLIQUE', m, H * 0.17)
+    ctx.fillStyle = C.texte
+    ctx.font = `600 ${H * 0.13}px ${SERIF}`
+    const y = paragraphe(ctx, d.nom, m, H * 0.36, W - 2 * m, H * 0.15, 2)
+    ctx.fillStyle = C.doux
+    ctx.font = `${H * 0.085}px ${SANS}`
+    paragraphe(ctx, d.detail, m, y + H * 0.02, W - 2 * m, H * 0.1, 3)
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.085}px ${SANS}`
+    ctx.fillText(d.source + '  ·  ouvrir ▸', m, H * 0.93)
+  }
+
   DESSINS.departs = (ctx, W, H, d) => {
     rect(ctx, 4, 4, W - 8, H - 8, 14, 'rgba(14,18,26,0.95)', C.or)
     const m = 40
@@ -1240,6 +1261,33 @@
     return s
   }
 
+  // ---- Observatoire --------------------------------------------------------------
+  //
+  // Des fenêtres sur le monde en direct. Une vidéo ne peut pas se projeter ici : le
+  // flux s'ouvre dans un onglet (on sort de la VR). Seules des sources publiques,
+  // officielles, qui proposent elles-mêmes la diffusion.
+
+  const CAMERAS = [
+    { nom: 'La Terre vue de la Station spatiale', detail: 'Caméra HD externe de l’ISS, flux officiel de la NASA.', source: 'NASA', lien: 'https://www.youtube.com/watch?v=ROboUHfPUrU' },
+    { nom: 'La Terre en 4K depuis l’ISS', detail: 'Les caméras Sen de la Station, en continu.', source: 'Sen', lien: 'https://youtu.be/fO9e9jnhYK8' },
+  ]
+
+  function construireObservatoire() {
+    const s = nouvelleSalle('observatoire')
+    plaque(s, { w: 3.0, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Touche une fenêtre : elle s’ouvre dans un onglet.' } })
+    CAMERAS.forEach((c, i) => {
+      const angle = (i - (CAMERAS.length - 1) / 2) * 26
+      const { position, rotation } = surCercle(angle, 3.4, 0)
+      plaque(s, {
+        w: 1.6, h: 1.1, dessin: 'camera',
+        position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
+        donnees: c, clic: () => ouvrirDehors(c.lien),
+      })
+    })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    return s
+  }
+
   function construireTest() {
     const s = nouvelleSalle('test')
     s.innerHTML = `
@@ -1341,6 +1389,7 @@
     construireApprendre()
     construireClasse()
     construireGare()
+    construireObservatoire()
     construireSilence()
     construireSante()
     construireDomaines()
