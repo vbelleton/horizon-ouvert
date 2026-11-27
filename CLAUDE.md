@@ -17,7 +17,30 @@ Chaque fonctionnalité doit répondre à la question : **« Aide-t-elle réellem
 
 Conséquences concrètes : pas de séries (streaks), pas de badges, pas de score global de vie, pas de compteur de tâches terminées, jamais de rouge vif. Un indicateur n'entre que si l'on peut nommer la décision qu'il éclaire (3 au plus par domaine). Les 7 domaines : Santé, Relations, Finances, Temps, Responsabilités, Croissance, Vie spirituelle.
 
-## Stack
+## Mission et règle absolue (Victor, 24 novembre 2026)
+
+Mission : aider une personne à devenir plus **informée, cultivée, compétente et discernante**.
+
+Méthode, dans cet ordre :
+
+1. montrer ce qui mérite l'attention ;
+2. informer ;
+3. expliquer ;
+4. faire pratiquer ;
+5. aider à terminer des projets ;
+6. favoriser la relecture et le discernement.
+
+Principe central : le système enrichit la personne sans chercher à la retenir.
+
+**Règle absolue : ne jamais optimiser le temps passé dans Horizon Ouvert. Optimiser uniquement ce que la personne emporte avec elle quand elle en sort.** Donc : pas de défilement infini, pas de notification qui culpabilise, pas de récompense pour revenir, et une fin claire à chaque séance (« c'est assez pour aujourd'hui »).
+
+## Direction artistique
+
+- Fond bleu nuit très sombre `#0B1020`, verre dépoli (glassmorphism), accents cyan `#4FD1FF` et dorés doux `#FFD166`.
+- Éclairage discret et atmosphérique, icônes minimalistes, typographie type Inter ou SF Pro.
+- Inspiration : Apple Vision Pro, Notion, Obsidian, musée interactif.
+- Pas d'effet « gamer », pas de métriques visibles, beaucoup d'espace vide et de calme.
+
 
 - Nuxt 3 (Vue 3, TypeScript strict). Page d'accueil publique en SSR, `/app/**` et `/connexion` en SPA (`routeRules`).
 - Supabase (région UE) : Auth par lien magique, Postgres + RLS. Le navigateur parle directement à Supabase avec le jeton de la personne.
