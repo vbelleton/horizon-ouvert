@@ -11,22 +11,13 @@
 (function () {
   'use strict'
 
-  const C = {
-    nuit: '#10151f',
-    ardoise: '#1c2433',
-    ardoiseClaire: '#273247',
-    or: '#e8b86d',
-    texte: '#f3efe6',
-    doux: '#a7b0bf',
-    eteint: '#5d6676',
-    papier: '#f3eee3',
-    encre: '#1d1f24',
-    encreDouce: '#5b6070',
-    orFonce: '#8a5e17',
-    sauge: '#9cc5a1', // « juste » : jamais de rouge, une erreur n'est pas une faute
-  }
-  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
-  const SERIF = 'Georgia, "Times New Roman", serif'
+  // Couleurs, police, verre dépoli, ciels : tout vient de theme.js.
+  const T = window.HUB_THEME
+  const C = T.C
+  const SANS = T.SANS
+  const SERIF = T.SANS // une seule famille, Inter : le calme vient aussi de là
+  const verre = T.verre
+  const V = T.VOLUMES
   const PPM = 512 // pixels par mètre sur les toiles
 
   // ---------------------------------------------------------------------------
@@ -162,7 +153,7 @@
   DESSINS.titre = (ctx, W, H, d) => {
     ctx.textAlign = 'center'
     ctx.fillStyle = C.texte
-    ctx.font = `600 ${H * 0.36}px ${SERIF}`
+    ctx.font = `300 ${H * 0.36}px ${SERIF}`
     ctx.fillText('Le Hub', W / 2, H * 0.4)
     ctx.fillStyle = C.or
     ctx.font = `${H * 0.13}px ${SANS}`
@@ -173,125 +164,128 @@
   }
 
   DESSINS.portail = (ctx, W, H, d) => {
-    const g = ctx.createRadialGradient(W / 2, H / 2, W * 0.05, W / 2, H / 2, W / 2)
-    if (d.actif) {
-      g.addColorStop(0, d.teinte || '#f6dcae')
-      g.addColorStop(0.55, 'rgba(232,184,109,0.35)')
-      g.addColorStop(1, 'rgba(28,36,51,0.9)')
-    } else {
-      g.addColorStop(0, 'rgba(93,102,118,0.35)')
-      g.addColorStop(1, 'rgba(28,36,51,0.85)')
-    }
+    // Un disque de verre, éclairé de l'intérieur par la teinte de la salle.
+    const teinte = d.actif ? d.teinte || C.cyan : C.eteint
+    const g = ctx.createRadialGradient(W / 2, H / 2, W * 0.04, W / 2, H / 2, W / 2)
+    g.addColorStop(0, T.alpha(teinte, 0.42))
+    g.addColorStop(0.6, 'rgba(18,26,50,0.72)')
+    g.addColorStop(1, 'rgba(11,16,32,0.9)')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = d.actif ? C.nuit : C.doux
-    ctx.font = `${W * 0.32}px ${SANS}`
+    ctx.fillStyle = d.actif ? C.texte : C.doux
+    ctx.shadowColor = T.alpha(teinte, 0.9)
+    ctx.shadowBlur = W * 0.06
+    ctx.font = `300 ${W * 0.3}px ${SANS}`
     ctx.fillText(d.signe || '', W / 2, H / 2)
+    ctx.shadowBlur = 0
   }
 
   DESSINS.etiquette = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, H * 0.22, 'rgba(16,21,31,0.82)', d.actif ? C.or : null)
+    verre(ctx, 4, 4, W - 8, H - 8, H * 0.3, { accent: d.actif ? d.teinte || C.cyan : null })
     ctx.textAlign = 'center'
     ctx.fillStyle = d.actif ? C.texte : C.doux
     ctx.font = `600 ${H * 0.36}px ${SANS}`
     ctx.fillText(d.nom, W / 2, H * 0.46)
-    ctx.fillStyle = d.actif ? C.or : C.eteint
+    ctx.fillStyle = d.actif ? C.doux : C.eteint
     ctx.font = `${H * 0.24}px ${SANS}`
     ctx.fillText(d.actif ? d.sous : 'Bientôt', W / 2, H * 0.8)
   }
 
   DESSINS.bouton = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, H * 0.4, d.plein ? C.or : 'rgba(16,21,31,0.85)', C.or)
+    if (d.plein) rect(ctx, 4, 4, W - 8, H - 8, H * 0.45, C.cyan, null)
+    else verre(ctx, 4, 4, W - 8, H - 8, H * 0.45, { accent: C.cyan })
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = d.plein ? C.nuit : C.texte
-    ctx.font = `600 ${H * 0.42}px ${SANS}`
+    ctx.font = `500 ${H * 0.4}px ${SANS}`
     ctx.fillText(d.texte, W / 2, H / 2 + 2)
   }
 
   DESSINS.entete = (ctx, W, H, d) => {
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.5}px ${SANS}`
-    ctx.fillText(d.texte.toUpperCase(), 12, H * 0.62)
-    ctx.fillStyle = C.or
-    ctx.fillRect(12, H * 0.86, W - 24, 3)
+    ctx.font = `600 ${H * 0.44}px ${SANS}`
+    T.capitales(ctx, d.texte, 12, H * 0.62)
+    const l = ctx.createLinearGradient(12, 0, W - 12, 0)
+    l.addColorStop(0, T.alpha(C.or, 0.7))
+    l.addColorStop(1, T.alpha(C.or, 0))
+    ctx.fillStyle = l
+    ctx.fillRect(12, H * 0.86, W - 24, 2)
   }
 
   // La une : bandeau du journal + le titre principal du moment.
   DESSINS.une = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 18, C.papier, null)
+    verre(ctx, 4, 4, W - 8, H - 8, 28, { accent: d.titre ? C.cyan : null })
     const m = 40
     ctx.textAlign = 'center'
-    ctx.fillStyle = C.encre
-    ctx.font = `700 ${H * 0.16}px ${SERIF}`
+    ctx.fillStyle = C.texte
+    ctx.font = `300 ${H * 0.16}px ${SERIF}`
     ctx.fillText('Le Journal d’Horizon', W / 2, H * 0.2)
-    ctx.fillStyle = C.encreDouce
+    ctx.fillStyle = C.doux
     ctx.font = `${H * 0.065}px ${SANS}`
     ctx.fillText(d.edition || '', W / 2, H * 0.3)
-    ctx.fillStyle = C.encre
-    ctx.fillRect(m, H * 0.34, W - 2 * m, 3)
-    ctx.fillRect(m, H * 0.355, W - 2 * m, 1)
+    ctx.fillStyle = 'rgba(234,240,250,0.16)'
+    ctx.fillRect(m, H * 0.345, W - 2 * m, 2)
     if (d.titre) {
       ctx.textAlign = 'left'
-      ctx.fillStyle = C.orFonce
+      ctx.fillStyle = C.or
       ctx.font = `600 ${H * 0.06}px ${SANS}`
       ctx.fillText(['À LA UNE', d.source, ilYa(d.publie), d.video ? '▶ VIDÉO' : ''].filter(Boolean).join('  ·  '), m, H * 0.46)
-      ctx.fillStyle = C.encre
-      ctx.font = `700 ${H * 0.12}px ${SERIF}`
+      ctx.fillStyle = C.texte
+      ctx.font = `600 ${H * 0.11}px ${SERIF}`
       const y = paragraphe(ctx, d.titre, m, H * 0.6, W - 2 * m, H * 0.13, 2)
-      ctx.fillStyle = C.encreDouce
+      ctx.fillStyle = C.clair
       ctx.font = `${H * 0.065}px ${SERIF}`
       paragraphe(ctx, d.resume, m, y + H * 0.01, W - 2 * m, H * 0.08, 2)
     } else {
-      ctx.fillStyle = C.encreDouce
-      ctx.font = `italic ${H * 0.08}px ${SERIF}`
+      ctx.fillStyle = C.doux
+      ctx.font = `${H * 0.08}px ${SERIF}`
       paragraphe(ctx, d.sous || '', W / 2, H * 0.6, W - 2 * m, H * 0.1, 3)
     }
   }
 
   DESSINS.carte = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 14, d.vide ? 'rgba(243,238,227,0.45)' : C.papier, null)
+    verre(ctx, 4, 4, W - 8, H - 8, 22, d.vide ? { leger: true } : { accent: d.lue ? null : C.cyan })
     const m = 26
     ctx.textAlign = 'left'
     if (d.vide) {
-      ctx.fillStyle = C.encreDouce
-      ctx.font = `italic ${H * 0.13}px ${SERIF}`
+      ctx.fillStyle = C.doux
+      ctx.font = `${H * 0.12}px ${SERIF}`
       paragraphe(ctx, d.vide, m, H * 0.45, W - 2 * m, H * 0.17, 2)
       return
     }
-    ctx.fillStyle = d.lue ? C.encreDouce : C.encre
-    ctx.font = `700 ${H * 0.135}px ${SERIF}`
+    ctx.fillStyle = d.lue ? C.doux : C.texte
+    ctx.font = `600 ${H * 0.125}px ${SERIF}`
     paragraphe(ctx, d.titre, m, H * 0.27, W - 2 * m, H * 0.165, 3)
-    ctx.fillStyle = C.orFonce
-    ctx.font = `600 ${H * 0.095}px ${SANS}`
+    ctx.fillStyle = C.or
+    ctx.font = `500 ${H * 0.09}px ${SANS}`
     ctx.fillText([d.video ? '▶ vidéo' : '', d.texte ? 'à lire ici' : '', d.source, ilYa(d.publie)].filter(Boolean).join(' · '), m, H * 0.88)
   }
 
   DESSINS.lecture = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 18, C.papier, null)
+    verre(ctx, 4, 4, W - 8, H - 8, 28, { dense: true })
     const m = 54
     ctx.textAlign = 'left'
-    ctx.fillStyle = C.orFonce
+    ctx.fillStyle = C.or
     ctx.font = `600 ${H * 0.042}px ${SANS}`
     ctx.fillText([d.source, ilYa(d.publie), d.pages > 1 ? `page ${d.page + 1} sur ${d.pages}` : ''].filter(Boolean).join(' · '), m, H * 0.1)
-    ctx.fillStyle = C.encre
+    ctx.fillStyle = C.texte
     let y = H * 0.2
     if (d.page === 0) {
-      ctx.font = `700 ${H * 0.068}px ${SERIF}`
+      ctx.font = `600 ${H * 0.064}px ${SERIF}`
       y = paragraphe(ctx, d.titre, m, y, W - 2 * m, H * 0.08, 3) + H * 0.03
     }
-    ctx.fillStyle = '#2a2d33'
-    ctx.font = `${H * 0.05}px ${SERIF}`
+    ctx.fillStyle = C.clair
+    ctx.font = `${H * 0.048}px ${SERIF}`
     paragraphe(ctx, (d.morceaux && d.morceaux[d.page]) || 'Pas de texte dans le flux : ouvre l’article pour le lire.', m, y, W - 2 * m, H * 0.066, 20)
   }
 
   DESSINS.texte = (ctx, W, H, d) => {
     ctx.textAlign = 'center'
     ctx.fillStyle = C.texte
-    ctx.font = `600 ${H * 0.2}px ${SERIF}`
+    ctx.font = `300 ${H * 0.2}px ${SERIF}`
     ctx.fillText(d.titre, W / 2, H * 0.3)
     ctx.fillStyle = C.doux
     ctx.font = `${H * 0.12}px ${SANS}`
@@ -325,19 +319,7 @@
     return t
   }
 
-  const CIELS = {
-    hub: () => ciel([[0, '#0b1120'], [0.3, '#1d2a48'], [0.46, '#6b5a6e'], [0.5, '#e8b86d'], [0.52, '#3a3b4c'], [1, '#0b0f17']]),
-    actualites: () => ciel([[0, '#4f74a8'], [0.35, '#9fbbd8'], [0.49, '#f3e6cf'], [0.51, '#7b8aa0'], [1, '#2b3546']]),
-    apprendre: () => ciel([[0, '#2d3f5c'], [0.32, '#6f87a6'], [0.48, '#e9dcc4'], [0.51, '#5d6b78'], [1, '#232b36']]),
-    classe: () => ciel([[0, '#2b2620'], [0.5, '#3b3428'], [1, '#1c1a16']]),
-    gare: () => ciel([[0, '#1b2740'], [0.3, '#5d6f8f'], [0.47, '#e7b98a'], [0.5, '#8c7a6c'], [1, '#1a1f2a']]),
-    observatoire: () => ciel([[0, '#04060c'], [0.4, '#0b1630'], [0.5, '#27406b'], [0.53, '#080d18'], [1, '#04060c']]),
-    silence: () => ciel([[0, '#070b14'], [0.5, '#1b2a44'], [1, '#070b14']]),
-    domaines: () => ciel([[0, '#1f2433'], [0.5, '#3c3450'], [1, '#141620']]),
-    cap: () => ciel([[0, '#131f33'], [0.45, '#4a6480'], [0.5, '#b58a5c'], [0.52, '#3d4a5c'], [1, '#141a24']]),
-    exercer: () => ciel([[0, '#1e2c3a'], [0.34, '#56708a'], [0.48, '#dfe6cf'], [0.51, '#566a62'], [1, '#1d2620']]),
-    test: () => ciel([[0, '#05070d'], [0.4, '#0f1a2e'], [0.5, '#2a3d5e'], [0.53, '#0c121d'], [1, '#05070d']]),
-  }
+  const CIELS = Object.fromEntries(Object.entries(T.CIELS).map(([id, arrets]) => [id, () => ciel(arrets)]))
 
   // ---------------------------------------------------------------------------
   // La scène
@@ -377,20 +359,20 @@
     const t = document.createElement('a-entity')
     t.innerHTML = `
       <a-ring radius-inner="0.01" radius-outer="6" segments-theta="96" segments-phi="24" rotation="-90 0 0"
-        material="color: ${C.ardoise}; roughness: 0.9"></a-ring>
-      <a-torus radius="6" radius-tubular="0.03" rotation="90 0 0" position="0 0.01 0" segments-radial="8" segments-tubular="128"
-        material="color: ${C.or}; emissive: ${C.or}; emissiveIntensity: 0.6"></a-torus>
-      <a-torus radius="6.05" radius-tubular="0.025" rotation="90 0 0" position="0 1.05 0" segments-tubular="128"
-        material="color: #8a93a3; metalness: 0.6; roughness: 0.4"></a-torus>
-      <a-ring radius-inner="0.55" radius-outer="0.6" rotation="-90 0 0" position="0 0.02 0"
-        material="color: ${C.or}; shader: flat"></a-ring>
+        material="color: ${V.sol}; roughness: 0.95"></a-ring>
+      <a-torus radius="6" radius-tubular="0.015" rotation="90 0 0" position="0 0.01 0" segments-radial="8" segments-tubular="128"
+        material="color: ${C.cyan}; emissive: ${C.cyan}; emissiveIntensity: 0.25"></a-torus>
+      <a-torus radius="6.05" radius-tubular="0.02" rotation="90 0 0" position="0 1.05 0" segments-tubular="128"
+        material="color: ${V.rambarde}; metalness: 0.5; roughness: 0.35"></a-torus>
+      <a-ring radius-inner="0.56" radius-outer="0.58" rotation="-90 0 0" position="0 0.02 0"
+        material="color: ${C.or}; shader: flat; opacity: 0.7; transparent: true"></a-ring>
     `
     for (let i = 0; i < 16; i++) {
       const { position } = surCercle(i * 22.5, 6.05, 0.52)
       const p = document.createElement('a-cylinder')
-      p.setAttribute('radius', '0.025')
+      p.setAttribute('radius', '0.02')
       p.setAttribute('height', '1.05')
-      p.setAttribute('color', '#8a93a3')
+      p.setAttribute('color', V.rambarde)
       p.setAttribute('position', position)
       t.appendChild(p)
     }
@@ -401,17 +383,17 @@
   // ---- Le Hub -----------------------------------------------------------------
 
   const PORTAILS = [
-    { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: '#cfd9ee' },
-    { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: '#e0d6ef' },
-    { id: 'observatoire', nom: 'Observatoire', sous: 'Le monde en direct', signe: '◎', actif: true, teinte: '#cfe6ef' },
-    { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: '#fbe9c6' },
-    { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: '#e3f0dc' },
-    { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: '#f5e6c8' },
-    { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: '#d6e3ee' },
-    { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: '#dcefd8' },
-    { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: '#f6e0c2' },
-    { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
-    { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
+    { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: C.or },
+    { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: C.or },
+    { id: 'observatoire', nom: 'Observatoire', sous: 'Le monde en direct', signe: '◎', actif: true, teinte: C.cyan },
+    { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: C.cyan },
+    { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: C.cyan },
+    { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: C.cyan },
+    { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: C.cyan },
+    { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: C.cyan },
+    { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
+    { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
+    { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
 
   let titreHub = null
@@ -438,8 +420,8 @@
       const g = document.createElement('a-entity')
       g.setAttribute('position', position)
       g.setAttribute('rotation', rotation)
-      g.innerHTML = `<a-torus radius="0.62" radius-tubular="0.035" position="0 1.75 0" segments-tubular="96"
-        material="color: ${p.actif ? C.or : C.eteint}; emissive: ${p.actif ? C.or : '#000'}; emissiveIntensity: ${p.actif ? 0.8 : 0}"></a-torus>`
+      g.innerHTML = `<a-torus radius="0.62" radius-tubular="0.01" position="0 1.75 0" segments-tubular="96"
+        material="color: ${p.actif ? p.teinte : C.eteint}; emissive: ${p.actif ? p.teinte : '#000'}; emissiveIntensity: ${p.actif ? 0.3 : 0}"></a-torus>`
       if (p.actif) {
         g.firstElementChild.setAttribute('animation', `property: rotation; to: 0 0 360; loop: true; dur: ${24000 + i * 3000}; easing: linear`)
       }
@@ -785,25 +767,26 @@
   const NOMS = Object.fromEntries(banque.domaines.map((d) => [d.id, d.nom]))
 
   DESSINS.apprQuestion = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 28, 'rgba(16,21,31,0.94)', C.or)
+    verre(ctx, 4, 4, W - 8, H - 8, 32, { dense: true })
     const m = 50
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `${H * 0.065}px ${SANS}`
+    ctx.font = `500 ${H * 0.06}px ${SANS}`
     ctx.fillText(d.sur || '', m, H * 0.13)
     ctx.fillStyle = C.texte
     ctx.font = `600 ${H * 0.095}px ${SERIF}`
     let y = paragraphe(ctx, d.titre, m, H * 0.29, W - 2 * m, H * 0.115, 3)
     if (d.texte) {
-      ctx.fillStyle = d.ton === 'juste' ? C.sauge : '#d9dde4'
+      ctx.fillStyle = d.ton === 'juste' ? C.juste : C.clair
       ctx.font = `${H * 0.068}px ${SERIF}`
       paragraphe(ctx, d.texte, m, y + H * 0.03, W - 2 * m, H * 0.088, 6)
     }
   }
 
   DESSINS.choix = (ctx, W, H, d) => {
-    const fond = d.etat === 'juste' ? 'rgba(156,197,161,0.92)' : d.etat === 'fausse' ? 'rgba(93,102,118,0.9)' : 'rgba(28,36,51,0.92)'
-    rect(ctx, 4, 4, W - 8, H - 8, H * 0.3, fond, d.etat === 'eteinte' ? null : C.or)
+    if (d.etat === 'juste') rect(ctx, 4, 4, W - 8, H - 8, H * 0.35, C.juste, null)
+    else if (d.etat === 'fausse') rect(ctx, 4, 4, W - 8, H - 8, H * 0.35, 'rgba(86,96,122,0.75)', null)
+    else verre(ctx, 4, 4, W - 8, H - 8, H * 0.35, { accent: d.etat === 'eteinte' ? null : C.cyan, leger: d.etat === 'eteinte' })
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = d.etat === 'juste' ? C.nuit : d.etat === 'eteinte' ? C.doux : C.texte
@@ -818,12 +801,12 @@
   }
 
   DESSINS.savoir = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 26, 'rgba(16,21,31,0.88)', null)
+    verre(ctx, 4, 4, W - 8, H - 8, 30)
     const m = 36
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.055}px ${SANS}`
-    ctx.fillText('LE SAVOIR DU JOUR', m, H * 0.1)
+    ctx.font = `600 ${H * 0.05}px ${SANS}`
+    T.capitales(ctx, 'Le savoir du jour', m, H * 0.1)
     if (!d.q) return
     ctx.fillStyle = C.doux
     ctx.font = `${H * 0.045}px ${SANS}`
@@ -831,10 +814,10 @@
     ctx.fillStyle = C.texte
     ctx.font = `600 ${H * 0.062}px ${SERIF}`
     let y = paragraphe(ctx, d.q.q, m, H * 0.27, W - 2 * m, H * 0.075, 3)
-    ctx.fillStyle = C.sauge
+    ctx.fillStyle = C.juste
     ctx.font = `600 ${H * 0.055}px ${SANS}`
     y = paragraphe(ctx, '→ ' + d.q.r[0], m, y + H * 0.02, W - 2 * m, H * 0.07, 2)
-    ctx.fillStyle = '#d9dde4'
+    ctx.fillStyle = C.clair
     ctx.font = `${H * 0.05}px ${SERIF}`
     paragraphe(ctx, d.q.e, m, y + H * 0.03, W - 2 * m, H * 0.064, 7)
   }
@@ -842,42 +825,42 @@
   // Tableau de gare : l'heure qu'il est, puis les titres du moment (vrais, pas inventés).
   // Une caméra : une fenêtre sur le monde, qui s'ouvre dans un onglet.
   DESSINS.camera = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 18, 'rgba(10,15,26,0.95)', C.or)
+    verre(ctx, 4, 4, W - 8, H - 8, 26, { accent: C.cyan })
     const m = 28
     ctx.textAlign = 'left'
-    ctx.fillStyle = C.sauge
-    ctx.font = `600 ${H * 0.085}px ${SANS}`
-    ctx.fillText('● CAMÉRA PUBLIQUE', m, H * 0.17)
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.075}px ${SANS}`
+    T.capitales(ctx, '● Caméra publique', m, H * 0.17)
     ctx.fillStyle = C.texte
     ctx.font = `600 ${H * 0.13}px ${SERIF}`
     const y = paragraphe(ctx, d.nom, m, H * 0.36, W - 2 * m, H * 0.15, 2)
     ctx.fillStyle = C.doux
     ctx.font = `${H * 0.085}px ${SANS}`
     paragraphe(ctx, d.detail, m, y + H * 0.02, W - 2 * m, H * 0.1, 3)
-    ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.085}px ${SANS}`
+    ctx.fillStyle = C.cyan
+    ctx.font = `500 ${H * 0.085}px ${SANS}`
     ctx.fillText(d.source + '  ·  ouvrir ▸', m, H * 0.93)
   }
 
   DESSINS.ligneTour = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, H * 0.25, 'rgba(14,18,26,0.92)', C.or)
+    verre(ctx, 4, 4, W - 8, H - 8, H * 0.28, { accent: C.cyan })
     const m = 26
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.2}px ${SANS}`
-    ctx.fillText(d.etiquette.toUpperCase(), m, H * 0.34)
+    ctx.font = `600 ${H * 0.17}px ${SANS}`
+    T.capitales(ctx, d.etiquette, m, H * 0.34)
     ctx.fillStyle = C.texte
-    ctx.font = `600 ${H * 0.3}px ${SERIF}`
+    ctx.font = `500 ${H * 0.28}px ${SERIF}`
     paragraphe(ctx, d.texte, m, H * 0.78, W - 2 * m, H * 0.3, 1)
   }
 
   DESSINS.departs = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 14, 'rgba(14,18,26,0.95)', C.or)
+    verre(ctx, 4, 4, W - 8, H - 8, 22, { dense: true })
     const m = 40
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.085}px ${SANS}`
-    ctx.fillText('DÉPARTS', m, H * 0.13)
+    ctx.font = `600 ${H * 0.075}px ${SANS}`
+    T.capitales(ctx, 'Départs', m, H * 0.13)
     ctx.textAlign = 'right'
     ctx.fillStyle = C.texte
     ctx.font = `600 ${H * 0.085}px ${SANS}`
@@ -896,18 +879,18 @@
     })
     if (!lignes.length) {
       ctx.fillStyle = C.doux
-      ctx.font = `italic ${H * 0.07}px ${SANS}`
+      ctx.font = `${H * 0.07}px ${SANS}`
       ctx.fillText(d.sous || 'Chargement des titres…', m, H * 0.4)
     }
   }
 
   DESSINS.carteCulture = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 26, 'rgba(16,21,31,0.88)', null)
+    verre(ctx, 4, 4, W - 8, H - 8, 30)
     const m = 36
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.055}px ${SANS}`
-    ctx.fillText('OÙ J’EN SUIS', m, H * 0.1)
+    ctx.font = `600 ${H * 0.05}px ${SANS}`
+    T.capitales(ctx, 'Où j’en suis', m, H * 0.1)
     const lignes = d.lignes || []
     const pas = (H * 0.84) / Math.max(lignes.length, 1)
     lignes.forEach((l, i) => {
@@ -916,7 +899,7 @@
       ctx.font = `600 ${H * 0.052}px ${SANS}`
       ctx.fillText(l.nom, m, y)
       ctx.font = `600 ${H * 0.042}px ${SANS}`
-      ctx.fillStyle = l.etat === 'Solide' ? C.sauge : l.etat === 'À consolider' ? C.or : C.doux
+      ctx.fillStyle = l.etat === 'Solide' ? C.juste : l.etat === 'À consolider' ? C.or : C.doux
       ctx.fillText(l.etat, m, y + H * 0.055)
       const x = m + ctx.measureText(l.etat).width
       ctx.fillStyle = C.doux
@@ -1100,7 +1083,7 @@
 
   // Une figure de géométrie, dessinée dans la boîte (x, y, w, h).
   function figure(ctx, f, x, y, w, h) {
-    const trait = '#d9dde4'
+    const trait = C.trait
     ctx.save()
     ctx.strokeStyle = trait
     ctx.lineWidth = 4
@@ -1198,7 +1181,7 @@
   }
 
   DESSINS.exercice = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 28, 'rgba(16,21,31,0.94)', C.or)
+    verre(ctx, 4, 4, W - 8, H - 8, 32, { dense: true })
     const m = 50
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
@@ -1214,23 +1197,23 @@
     let y = ajuste(ctx, d.titre, m, H * 0.13, avecFigure ? W * 0.6 - m : W - 2 * m, hautQ, H * (enReponse ? 0.085 : 0.12), H * 0.055, '600')
     if (avecFigure && enReponse) y = Math.max(y, H * 0.58)
     if (enReponse) {
-      ctx.fillStyle = d.ton === 'juste' ? C.sauge : C.or
+      ctx.fillStyle = d.ton === 'juste' ? C.juste : C.or
       ctx.font = `600 ${H * 0.07}px ${SANS}`
       y = paragraphe(ctx, d.verdict, m, y + H * 0.04, W - 2 * m, H * 0.08, 2)
     }
     if (d.texte) {
-      ctx.fillStyle = '#d9dde4'
+      ctx.fillStyle = C.clair
       ajuste(ctx, d.texte, m, y - H * 0.03, W - 2 * m, H * 0.96 - y, H * 0.075, H * 0.042)
     }
   }
 
   DESSINS.carteExercer = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 26, 'rgba(16,21,31,0.88)', null)
+    verre(ctx, 4, 4, W - 8, H - 8, 30)
     const m = 36
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.048}px ${SANS}`
-    ctx.fillText('OÙ J’EN SUIS · ' + (d.titre || '').toUpperCase(), m, H * 0.09)
+    ctx.font = `600 ${H * 0.044}px ${SANS}`
+    T.capitales(ctx, 'Où j’en suis · ' + (d.titre || ''), m, H * 0.09)
     const lignes = d.lignes || []
     const pas = Math.min((H * 0.84) / Math.max(lignes.length, 1), H * 0.2)
     const r = H * 0.014
@@ -1243,7 +1226,7 @@
       for (let k = 0; k < EX.PALIERS; k++) {
         ctx.beginPath()
         ctx.arc(m + r + k * r * 3.2, y + H * 0.045, r, 0, Math.PI * 2)
-        if (k < l.niv) { ctx.fillStyle = C.sauge; ctx.fill() } else { ctx.strokeStyle = C.eteint; ctx.lineWidth = 3; ctx.stroke() }
+        if (k < l.niv) { ctx.fillStyle = C.juste; ctx.fill() } else { ctx.strokeStyle = C.eteint; ctx.lineWidth = 3; ctx.stroke() }
       }
       ctx.fillStyle = C.doux
       ctx.font = `${H * 0.042}px ${SANS}`
@@ -1410,21 +1393,21 @@
   function construireClasse() {
     const s = nouvelleSalle('classe')
     s.innerHTML = `
-      <a-plane position="0 -0.2 -3" rotation="-90 0 0" width="10" height="8" color="#6b5a43" roughness="0.9"></a-plane>
-      <a-plane position="0 3.2 -3" rotation="90 0 0" width="10" height="8" color="#ece6d6"></a-plane>
-      <a-plane position="0 1.6 -7" rotation="0 0 0" width="10" height="3.2" color="#d8ccb2"></a-plane>
-      <a-plane position="-5 1.6 -3" rotation="0 90 0" width="8" height="3.2" color="#d8ccb2"></a-plane>
-      <a-plane position="5 1.6 -3" rotation="0 -90 0" width="8" height="3.2" color="#d8ccb2"></a-plane>
-      <a-plane position="0 1.6 1" rotation="0 180 0" width="10" height="3.2" color="#d8ccb2"></a-plane>
-      <a-box position="0 1.02 -6.9" width="2.8" height="0.04" depth="0.04" color="#8a7a66"></a-box>
+      <a-plane position="0 -0.2 -3" rotation="-90 0 0" width="10" height="8" color="${V.classeSol}" roughness="0.9"></a-plane>
+      <a-plane position="0 3.2 -3" rotation="90 0 0" width="10" height="8" color="${V.classePlafond}"></a-plane>
+      <a-plane position="0 1.6 -7" rotation="0 0 0" width="10" height="3.2" color="${V.classeMur}"></a-plane>
+      <a-plane position="-5 1.6 -3" rotation="0 90 0" width="8" height="3.2" color="${V.classeMur}"></a-plane>
+      <a-plane position="5 1.6 -3" rotation="0 -90 0" width="8" height="3.2" color="${V.classeMur}"></a-plane>
+      <a-plane position="0 1.6 1" rotation="0 180 0" width="10" height="3.2" color="${V.classeMur}"></a-plane>
+      <a-box position="0 1.02 -6.9" width="2.8" height="0.03" depth="0.04" color="${V.classeTablette}" material="emissive: ${C.or}; emissiveIntensity: 0.25"></a-box>
     `
     // Fenêtre : un rectangle plus clair dans le mur du fond, ciel derrière.
     const fenetre = document.createElement('a-plane')
     fenetre.setAttribute('position', '2.8 1.7 -6.95')
     fenetre.setAttribute('width', '2.2')
     fenetre.setAttribute('height', '1.8')
-    fenetre.setAttribute('color', '#9fc3e6')
-    fenetre.setAttribute('material', 'emissive: #9fc3e6; emissiveIntensity: 0.6')
+    fenetre.setAttribute('color', V.classeFenetre)
+    fenetre.setAttribute('material', `emissive: ${V.classeFenetre}; emissiveIntensity: 0.15`)
     s.appendChild(fenetre)
     // Bureaux : trois rangées de deux.
     for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
@@ -1433,7 +1416,7 @@
       b.setAttribute('width', '1.1')
       b.setAttribute('height', '0.05')
       b.setAttribute('depth', '0.6')
-      b.setAttribute('color', '#8a6a46')
+      b.setAttribute('color', V.classeBureau)
       s.appendChild(b)
     }
     // Tableau : une toile posée sur le mur du fond, à gauche de la fenêtre.
@@ -1451,18 +1434,18 @@
   function construireGare() {
     const s = nouvelleSalle('gare')
     s.innerHTML = `
-      <a-box position="0 -0.2 -4" width="12" height="0.1" depth="6" color="#7d7770" roughness="0.9"></a-box>
-      <a-box position="0 0.6 -8" width="12" height="1.2" depth="0.2" color="#4a4f5a"></a-box>
-      <a-box position="0 3.9 -4" width="12" height="0.2" depth="8" color="#3a3f4a"></a-box>
-      <a-cylinder position="-5.4 2 -4" radius="0.08" height="4" color="#5c6270"></a-cylinder>
-      <a-cylinder position="5.4 2 -4" radius="0.08" height="4" color="#5c6270"></a-cylinder>
-      <a-box position="0 0.12 -1.8" width="12" height="0.04" depth="0.6" color="#e8c15a"></a-box>
+      <a-box position="0 -0.2 -4" width="12" height="0.1" depth="6" color="${V.quai}" roughness="0.9"></a-box>
+      <a-box position="0 0.6 -8" width="12" height="1.2" depth="0.2" color="${V.voie}" material="emissive: ${V.voie}; emissiveIntensity: 0.6"></a-box>
+      <a-box position="0 3.9 -4" width="12" height="0.2" depth="8" color="${V.auvent}"></a-box>
+      <a-cylinder position="-5.4 2 -4" radius="0.08" height="4" color="${V.pilier}"></a-cylinder>
+      <a-cylinder position="5.4 2 -4" radius="0.08" height="4" color="${V.pilier}"></a-cylinder>
+      <a-box position="0 -0.14 -6.9" width="12" height="0.02" depth="0.05" color="${V.quaiBord}" material="emissive: ${C.or}; emissiveIntensity: 0.2"></a-box>
     `
     // Quai : un banc.
     const banc = document.createElement('a-box')
     banc.setAttribute('position', '3.6 0.35 -3.6')
     banc.setAttribute('width', '1.8'); banc.setAttribute('height', '0.08'); banc.setAttribute('depth', '0.5')
-    banc.setAttribute('color', '#6e5a40')
+    banc.setAttribute('color', V.banc)
     s.appendChild(banc)
     // Tableau des départs, sur le pilier de droite.
     const tableau = plaque(s, { w: 2.6, h: 1.7, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '-2.6 2.1 -7.8' })
@@ -1510,7 +1493,7 @@
     const s = nouvelleSalle('silence')
     s.innerHTML = `
       <a-sphere radius="0.5" position="0 1.95 -3.5" segments-width="48" segments-height="24"
-        material="color: #b9c9e6; emissive: #7f98c4; emissiveIntensity: 0.35; roughness: 0.4"
+        material="color: ${V.sphere}; emissive: ${V.sphereLueur}; emissiveIntensity: 0.3; roughness: 0.4"
         animation="property: scale; from: 0.8 0.8 0.8; to: 1.25 1.25 1.25; dir: alternate; loop: true; dur: 9000; easing: easeInOutSine"></a-sphere>
     `
     const titre = plaque(s, { w: 2.4, h: 0.9, dessin: 'texte', position: '0 2.85 -3.2', donnees: { titre: 'Silence', texte: 'Rien à faire. Laisse la sphère respirer.' } })
@@ -1604,10 +1587,10 @@
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / n
       return [cx + Math.cos(a) * R * v / 5, cy + Math.sin(a) * R * v / 5]
     }
-    ctx.fillStyle = 'rgba(10,15,26,0.9)'
+    ctx.fillStyle = 'rgba(14,20,40,0.82)'
     ctx.beginPath(); ctx.arc(cx, cy, Math.min(W, H) / 2 - 4, 0, Math.PI * 2); ctx.fill()
-    ctx.strokeStyle = C.or; ctx.lineWidth = 3; ctx.stroke()
-    ctx.strokeStyle = 'rgba(167,176,191,0.28)'; ctx.lineWidth = 2
+    ctx.strokeStyle = 'rgba(234,240,250,0.16)'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.strokeStyle = 'rgba(154,166,189,0.22)'; ctx.lineWidth = 2
     for (let v = 1; v <= 5; v++) {
       ctx.beginPath()
       for (let i = 0; i < n; i++) { const [x, y] = pt(i, v); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }
@@ -1620,11 +1603,11 @@
       ctx.beginPath()
       DOMAINES.forEach((m, i) => { const [x, y] = pt(i, (notes[m.nom] && notes[m.nom][cle]) || 0); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
       ctx.closePath()
-      if (remplir) { ctx.fillStyle = 'rgba(232,184,109,0.28)'; ctx.fill() }
+      if (remplir) { ctx.fillStyle = T.alpha(C.or, 0.18); ctx.fill() }
       ctx.stroke()
     }
     ctx.setLineDash([16, 12]); ctx.strokeStyle = C.doux; ctx.lineWidth = 3; trace('imp', false)
-    ctx.setLineDash([]); ctx.strokeStyle = C.or; ctx.lineWidth = 5; trace('sat', true)
+    ctx.setLineDash([]); ctx.strokeStyle = C.or; ctx.lineWidth = 4; trace('sat', true)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     DOMAINES.forEach((m, i) => {
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / n
@@ -1638,17 +1621,17 @@
   }
 
   DESSINS.fiche = (ctx, W, H, d) => {
-    rect(ctx, 4, 4, W - 8, H - 8, 22, 'rgba(16,21,31,0.92)', C.or)
+    verre(ctx, 4, 4, W - 8, H - 8, 28)
     const m = 28
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
-    ctx.font = `700 ${H * 0.12}px ${SERIF}`
+    ctx.font = `600 ${H * 0.115}px ${SERIF}`
     ctx.fillText(d.nom, m, H * 0.17)
     ctx.fillStyle = C.texte
     ctx.font = `${H * 0.075}px ${SERIF}`
     const y = paragraphe(ctx, d.q, m, H * 0.3, W - 2 * m, H * 0.09, 3)
-    ctx.fillStyle = C.sauge
-    ctx.font = `italic ${H * 0.065}px ${SANS}`
+    ctx.fillStyle = C.doux
+    ctx.font = `${H * 0.065}px ${SANS}`
     paragraphe(ctx, d.indice, m, y + H * 0.04, W - 2 * m, H * 0.08, 3)
   }
 
@@ -1720,8 +1703,8 @@
   function construireCap() {
     const s = nouvelleSalle('cap')
     s.innerHTML = `
-      <a-cylinder position="0 -0.4 -4" radius="3.2" height="0.8" segments-radial="24" color="#5a4a3c" roughness="0.95"></a-cylinder>
-      <a-cylinder position="-3 2 -7" radius="0.05" height="4" color="#cbd3df"></a-cylinder>
+      <a-cylinder position="0 -0.4 -4" radius="3.2" height="0.8" segments-radial="24" color="${V.rocher}" roughness="0.95"></a-cylinder>
+      <a-cylinder position="-3 2 -7" radius="0.03" height="4" color="${V.mat}"></a-cylinder>
     `
     plaque(s, { w: 3.0, h: 1.2, dessin: 'texte', position: '0 2.8 -3.2', donnees: { titre: 'Le Cap', texte: 'Voir clairement. Discerner sereinement. Garder le cap.' } })
     let k = 0
@@ -1767,7 +1750,7 @@
     const s = nouvelleSalle('test')
     s.innerHTML = `
       <a-sphere radius="0.45" position="0 1.6 -3" segments-width="48" segments-height="24"
-        material="color: #cfe0f5; emissive: #8fb3e0; emissiveIntensity: 0.5; roughness: 0.3"
+        material="color: ${V.sphere}; emissive: ${V.sphereLueur}; emissiveIntensity: 0.35; roughness: 0.3"
         animation="property: scale; from: 1 1 1; to: 1.35 1.35 1.35; dir: alternate; loop: true; dur: 5000; easing: easeInOutSine"></a-sphere>
     `
     plaque(s, {
@@ -1903,6 +1886,9 @@
     window.__hub = { allerA, salles: () => salleCourante } // pour les tests
   }
 
-  if (scene.hasLoaded) demarrer()
-  else scene.addEventListener('loaded', demarrer)
+  // Les toiles sont dessinées une fois : on attend Inter (au plus 2,5 s).
+  const pret = T.polices()
+  const lancer = () => pret.then(demarrer)
+  if (scene.hasLoaded) lancer()
+  else scene.addEventListener('loaded', lancer)
 })()
