@@ -409,6 +409,7 @@
     { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: '#f5e6c8' },
     { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: '#d6e3ee' },
     { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: '#dcefd8' },
+    { id: 'frise', nom: 'La frise', sous: 'L’histoire dans l’ordre', signe: '⧗', actif: true, teinte: '#efe2cc' },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: '#f6e0c2' },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
@@ -1883,6 +1884,10 @@
     if (!sansFondu) await fondu(1, 0, 380)
   }
 
+  // Les salles écrites dans leur propre fichier (frise.js…) se déclarent dans
+  // window.HUB_SALLES ; le Hub les construit en leur passant ses outils.
+  const OUTILS = { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle, nouvelleSalle, allerA, rafraichirCliquables, ciel, ciels: CIELS }
+
   function demarrer() {
     scene.object3D.add(sphereCiel)
     tourEl = construireTour(scene)
@@ -1897,6 +1902,9 @@
     construireDomaines()
     construireCap()
     construireTest()
+    for (const construire of window.HUB_SALLES || []) {
+      try { construire(OUTILS) } catch (e) { console.error('[hub] salle non construite', e) }
+    }
     brancherManettes()
     const depart = location.hash.slice(1)
     allerA(salles[depart] ? depart : 'hub', true)
