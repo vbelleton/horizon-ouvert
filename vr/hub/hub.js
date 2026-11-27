@@ -364,7 +364,7 @@
   )
   const texturesCiel = {}
   function poserCiel(id) {
-    texturesCiel[id] = texturesCiel[id] || CIELS[id]()
+    texturesCiel[id] = texturesCiel[id] || (CIELS[id] || CIELS.hub)()
     sphereCiel.material.map = texturesCiel[id]
     sphereCiel.material.needsUpdate = true
   }
@@ -413,6 +413,9 @@
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: '#f6e7c1', lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: '#f3d4e4', lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
+  // Les salles écrites dans leur propre fichier (langues.js…) s'ajoutent ici, avant les liens.
+  const SALLES_EN_PLUS = window.HUB_SALLES || []
+  PORTAILS.splice(PORTAILS.findIndex((p) => p.lien), 0, ...SALLES_EN_PLUS.map((x) => x.portail))
 
   let titreHub = null
   let finAnnonce = 0
@@ -431,7 +434,7 @@
     titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
     // Les portails en arc devant soi, les deux actifs au centre.
-    const ecart = 17
+    const ecart = PORTAILS.length > 11 ? 16 : 17
     PORTAILS.forEach((p, i) => {
       const angle = (i - (PORTAILS.length - 1) / 2) * ecart
       const { position, rotation } = surCercle(angle, 4.4, 0)
@@ -1897,6 +1900,12 @@
     construireDomaines()
     construireCap()
     construireTest()
+    // Ce dont une salle écrite dans son propre fichier a besoin pour se construire.
+    const outils = { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle, nouvelleSalle, allerA, rafraichirCliquables }
+    SALLES_EN_PLUS.forEach((x) => {
+      if (x.ciel) CIELS[x.portail.id] = () => ciel(x.ciel)
+      try { x.construire(outils) } catch (e) { console.error('[hub] salle', x.portail && x.portail.id, e) }
+    })
     brancherManettes()
     const depart = location.hash.slice(1)
     allerA(salles[depart] ? depart : 'hub', true)
