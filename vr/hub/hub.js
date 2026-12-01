@@ -391,6 +391,7 @@
     { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: C.cyan },
     { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: C.cyan },
     { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: C.cyan },
+    { id: 'entrainement', nom: 'Entraînement', sous: 'Répéter une situation', signe: '◈', actif: true, teinte: C.or },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
@@ -1482,6 +1483,69 @@
     }
   }
 
+  // ---- Entraînement ----------------------------------------------------------------
+  //
+  // Une situation de la vie, découpée en étapes courtes. On lit une étape, on la dit
+  // à voix haute, on passe à la suivante. Pas de score : une fin claire à la fin.
+
+  DESSINS.scenario = (ctx, W, H, d) => {
+    verre(ctx, 4, 4, W - 8, H - 8, 32, { dense: true })
+    const m = 50
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.06}px ${SANS}`
+    T.capitales(ctx, d.sur || '', m, H * 0.1)
+    ctx.fillStyle = C.texte
+    let y = ajuste(ctx, d.titre || '', m, H * 0.13, W - 2 * m, H * 0.2, H * 0.11, H * 0.06, '600')
+    if (d.texte) {
+      ctx.fillStyle = C.clair
+      ajuste(ctx, d.texte, m, y + H * 0.04, W - 2 * m, H * 0.96 - y - H * 0.04, H * 0.085, H * 0.045)
+    }
+  }
+
+  function construireEntrainement() {
+    const s = nouvelleSalle('entrainement')
+    const scen = window.ENTRAINEMENT || []
+    if (!scen.length) return s
+    const panneau = plaque(s, { w: 2.6, h: 1.35, dessin: 'scenario', donnees: {}, position: '0 2.1 -2.6' })
+    const action = plaque(s, { w: 1.3, h: 0.2, dessin: 'bouton', donnees: { texte: 'Commencer', plein: true }, position: '0 0.66 -2.35', rotation: '-20 0 0', clic: () => agir() })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+
+    let idx = 0
+    let etape = -1 // -1 : présentation ; 0..n-1 : étapes ; n : fin
+    const cours = () => scen[idx]
+
+    function montrer() {
+      const c = cours()
+      const n = c.etapes.length
+      if (etape < 0) {
+        maj(panneau, { sur: 'Entraînement', titre: c.titre, texte: c.situation + ' Tu diras chaque étape à voix haute, une à la fois.' })
+        maj(action, { texte: 'Commencer', plein: true })
+      } else if (etape < n) {
+        maj(panneau, { sur: `Étape ${etape + 1} sur ${n} · ${c.titre}`, titre: c.etapes[etape], texte: '' })
+        maj(action, { texte: etape + 1 < n ? 'Étape suivante' : 'Terminer', plein: true })
+      } else {
+        maj(panneau, { sur: 'Entraînement', titre: 'C’est assez pour aujourd’hui.', texte: 'Tu as répété « ' + c.titre.toLowerCase() + ' ». Garde une étape en tête pour la suite.' })
+        maj(action, { texte: 'Une autre situation', plein: false })
+      }
+      action.setAttribute('visible', true)
+      action.dataset.clic = '1'
+      rafraichirCliquables()
+    }
+
+    function agir() {
+      if (etape < 0) etape = 0
+      else if (etape < cours().etapes.length) etape++
+      else { idx = (idx + 1) % scen.length; etape = -1 }
+      montrer()
+    }
+
+    s.addEventListener('entree-salle', () => { etape = -1; montrer() })
+    montrer()
+    return s
+  }
+
   // ---- Salle test ------------------------------------------------------------------
 
   // ---- Silence -------------------------------------------------------------------
@@ -1873,6 +1937,7 @@
     construireActualites()
     construireApprendre()
     construireExercer()
+    construireEntrainement()
     construireClasse()
     construireGare()
     construireObservatoire()

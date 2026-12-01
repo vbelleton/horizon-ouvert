@@ -114,6 +114,7 @@
     domaines: horizon('#9DB4FF', 0.45),
     cap: horizon('#FFD166', 0.75),
     test: horizon('#4FD1FF', 0.4),
+    entrainement: horizon('#FFD166', 0.4),
   }
   // Les fonds peints sont posés sur un ciel bleu nuit : on mélange les couleurs
   // translucides avec #0B1020 pour que le dégradé reste opaque.
