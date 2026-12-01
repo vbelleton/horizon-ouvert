@@ -8,14 +8,19 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- A-Frame : WebXR dans le navigateur, sur Quest comme sur ordinateur. Version figée. -->
     <script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
+    <!-- Inter : la police d'Horizon Ouvert (SF Pro sur Apple si elle n'arrive pas). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" />
     <style>
-      html, body { margin: 0; height: 100%; background: #10151f; }
+      html, body { margin: 0; height: 100%; background: #0B1020; }
       #aide {
-        position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: 340px;
-        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #f3efe6;
-        background: rgba(16, 21, 31, 0.78); border-radius: 10px; padding: 10px 12px;
+        position: fixed; left: 16px; bottom: 16px; z-index: 10; max-width: 340px;
+        font: 14px/1.5 Inter, "SF Pro Text", -apple-system, system-ui, "Segoe UI", sans-serif; color: #C9D3E6;
+        background: rgba(18, 26, 50, 0.55); border: 1px solid rgba(234, 240, 250, 0.14); border-radius: 16px;
+        padding: 12px 14px; -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
       }
-      #aide b { color: #e8b86d; }
+      #aide b { color: #FFD166; font-weight: 600; }
       .a-enter-vr-button { right: 16px; bottom: 16px; }
     </style>
   </head>
@@ -28,12 +33,12 @@
     <a-scene
       renderer="colorManagement: true; antialias: true; logarithmicDepthBuffer: false"
       vr-mode-ui="enabled: true"
-      loading-screen="dotsColor: #e8b86d; backgroundColor: #10151f"
-      background="color: #10151f"
+      loading-screen="dotsColor: #4FD1FF; backgroundColor: #0B1020"
+      background="color: #0B1020"
     >
       <a-entity id="lumieres">
-        <a-entity light="type: ambient; color: #c9d3e6; intensity: 0.7"></a-entity>
-        <a-entity light="type: directional; color: #ffe2b8; intensity: 0.8" position="-3 6 -4"></a-entity>
+        <a-entity light="type: ambient; color: #C8D6F0; intensity: 0.6"></a-entity>
+        <a-entity light="type: directional; color: #FFE9C2; intensity: 0.55" position="-3 6 -4"></a-entity>
       </a-entity>
 
       <!-- Le corps de la personne : on bouge le « rig » pour changer de salle. -->
@@ -41,18 +46,21 @@
         <a-entity id="camera" camera="near: 0.05" look-controls="magicWindowTrackingEnabled: false" position="0 1.6 0"
           cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cliquable">
           <a-entity id="voile" geometry="primitive: sphere; radius: 0.4" visible="false"
-            material="color: #10151f; side: back; transparent: true; opacity: 0; depthTest: false; shader: flat"></a-entity>
+            material="color: #0B1020; side: back; transparent: true; opacity: 0; depthTest: false; shader: flat"></a-entity>
         </a-entity>
-        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable; far: 20; lineColor: #e8b86d; lineOpacity: 0.7"></a-entity>
-        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable; far: 20; lineColor: #e8b86d; lineOpacity: 0.7"></a-entity>
+        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
+        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
       </a-entity>
 
       <!-- Les salles sont construites par hub.js -->
       <a-entity id="salles"></a-entity>
     </a-scene>
 
+    <script src="/hub/theme.js"></script>
     <script src="/hub/savoirs.js"></script>
     <script src="/hub/exercices.js"></script>
+    <script src="/hub/entrainement.js"></script>
+    <script src="/hub/dessin.js"></script>
     <script src="/hub/hub.js"></script>
   </body>
 </html>
