@@ -177,6 +177,56 @@
     })
   }
 
+  // Aperçu : chaque lettre est ramenée à la même hauteur (0,36 m), à l'origine, puis posée
+  // à la suite avec un petit espace. Les espaces entre mots sont plus larges.
+  const HAUTEUR_LETTRE = 0.36
+  const ESPACE_LETTRE = 0.1
+  const ESPACE_MOT = 0.28
+  let motCourant = 'HORIZON'
+  let apercuVisible = false
+  let champMot = null
+
+  function construireApercu() {
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return
+    if (!apercuGroupe) {
+      apercuGroupe = new THREE.Group()
+      apercuGroupe.name = 'apercu'
+      racine.object3D.add(apercuGroupe)
+    }
+    apercuGroupe.children.slice().forEach((l) => { apercuGroupe.remove(l); liberer(l) })
+    apercuGroupe.visible = apercuVisible
+    if (!apercuVisible) return
+    const Z = -2.6
+    const BASE = 2.2
+    // Boîte de chaque lettre, puis sa mise à l'échelle.
+    const lettres = motCourant.split('').map((ch) => {
+      if (ch === ' ') return { ch, espace: true, avance: ESPACE_MOT }
+      const traits = glyphes[ch] || []
+      if (!traits.length) return { ch, vide: true, avance: ESPACE_MOT }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+      traits.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]); minY = Math.min(minY, pts[k + 1]); maxY = Math.max(maxY, pts[k + 1]) } })
+      const h = maxY - minY
+      const echelle = h > 0.001 ? HAUTEUR_LETTRE / h : 1
+      return { ch, traits, minX, minY, echelle, avance: (maxX - minX) * echelle + ESPACE_LETTRE }
+    })
+    const largeur = lettres.reduce((t, l) => t + l.avance, 0)
+    let curseur = -largeur / 2
+    lettres.forEach((l) => {
+      if (!l.traits) { curseur += l.avance; return }
+      l.traits.forEach((pts) => {
+        const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
+        if (!n) return
+        const tr = nouveauTrait(COULEUR_POLICE, 0)
+        for (let k = 0; k < n; k++) {
+          ajouterPoint(tr, new THREE.Vector3(curseur + (pts[k * 3] - l.minX) * l.echelle, BASE + (pts[k * 3 + 1] - l.minY) * l.echelle, Z))
+        }
+        apercuGroupe.add(tr.ligne)
+      })
+      curseur += l.avance
+    })
+  }
+
   // Remet les traits sauvegardés dans la salle (au chargement de la salle de dessin).
   function restaurer() {
     lirePolice()
@@ -350,41 +400,41 @@
       return c
     },
     restaurer,
-    // Aperçu : écrit le mot avec les tracés de la police. Un second appel l'efface.
-    // Chaque lettre est ramenée à l'origine, puis posée à la suite, sans échelle.
-    apercu(mot) {
-      const racine = document.getElementById('salle-dessin')
-      if (!racine) return false
-      if (!apercuGroupe) {
-        apercuGroupe = new THREE.Group()
-        apercuGroupe.name = 'apercu'
-        racine.object3D.add(apercuGroupe)
-      }
-      if (apercuGroupe.children.length) {
-        apercuGroupe.children.slice().forEach((l) => { apercuGroupe.remove(l); liberer(l) })
-        return false
-      }
-      const Z = -2.6
-      const BASE = 2.2
-      let curseur = -1.2
-      ;(mot || '').toUpperCase().split('').forEach((ch) => {
-        const traits = glyphes[ch] || []
-        if (!traits.length) { curseur += 0.3; return }
-        // Boîte de la lettre, pour la ramener à (0,0)
-        let minX = Infinity, minY = Infinity, maxX = -Infinity
-        traits.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]); minY = Math.min(minY, pts[k + 1]) } })
-        traits.forEach((pts) => {
-          const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
-          if (!n) return
-          const tr = nouveauTrait(COULEUR_POLICE, 0)
-          for (let k = 0; k < n; k++) {
-            ajouterPoint(tr, new THREE.Vector3(curseur + (pts[k * 3] - minX), BASE + (pts[k * 3 + 1] - minY), Z))
-          }
-          apercuGroupe.add(tr.ligne)
+    // Aperçu : écrit le mot courant avec les tracés de la police. Un second appel l'efface.
+    apercu() {
+      apercuVisible = !apercuVisible
+      construireApercu()
+      return apercuVisible
+    },
+    // Change le mot écrit dans l'aperçu (saisi au clavier) et le réaffiche s'il est visible.
+    fixerMot(mot) {
+      const propre = String(mot || '').toUpperCase().replace(/[^A-Z ]/g, '').slice(0, 24)
+      motCourant = propre || 'HORIZON'
+      construireApercu()
+      return motCourant
+    },
+    // Ouvre le champ de saisie du mot (un champ au-dessus de la page, sur ordinateur).
+    saisirMot() {
+      if (!champMot) {
+        champMot = document.createElement('input')
+        champMot.type = 'text'
+        champMot.placeholder = 'Mot à écrire'
+        champMot.maxLength = 24
+        champMot.value = motCourant === 'HORIZON' ? '' : motCourant
+        Object.assign(champMot.style, {
+          position: 'fixed', left: '12px', top: '12px', zIndex: '10', width: '240px',
+          font: '18px Inter, system-ui, sans-serif', padding: '8px 12px', borderRadius: '10px',
+          background: 'rgba(18,26,50,0.92)', color: '#EAF0FA', border: '1px solid rgba(79,209,255,0.6)',
         })
-        curseur += (maxX - minX) + 0.12
-      })
-      return apercuGroupe.children.length
+        champMot.addEventListener('input', () => {
+          window.DESSIN.fixerMot(champMot.value)
+          if (!apercuVisible) window.DESSIN.apercu()
+        })
+        document.body.appendChild(champMot)
+      }
+      champMot.style.display = 'block'
+      champMot.focus()
+      return motCourant
     },
     // Cycle : arrêt -> A -> B -> ... -> Z -> arrêt. Renvoie le libellé à afficher.
     policeSuivante() {
