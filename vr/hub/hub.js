@@ -435,6 +435,12 @@
       s.appendChild(g)
     })
     construireTourDeControle(s)
+    // Le son d'ambiance (ambiance.js) : un seul interrupteur, à droite du pupitre.
+    if (window.Ambiance) {
+      const libelle = () => (window.Ambiance.actif() ? '♪  Son : doux' : '♪  Son : coupé')
+      const bouton = plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: libelle() }, position: '1.6 0.62 -1.8', rotation: '-35 -28 0', clic: () => window.Ambiance.basculer() })
+      window.Ambiance.surChangement(() => maj(bouton, { texte: libelle() }))
+    }
     return s
   }
 
@@ -2109,6 +2115,7 @@
     // Les pièces fermées (classe, gare) n'ont pas la tour autour d'elles.
     if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare', 'cap'].includes(id))
     salleCourante = id
+    if (window.Ambiance) window.Ambiance.salle(id)
     salles[id].emit('entree-salle', null, false)
     poserCiel(id)
     if (id !== 'actualites' && lecture) fermer()
