@@ -626,6 +626,16 @@
     toile,
     palette,
     couleurToile() { return couleurToile },
+    // Efface toute la toile (fond sombre), et garde l'effacement dans l'historique.
+    effacerToile() {
+      if (!toileCtx) return false
+      noter({ t: 'toile', snap: copieToile() })
+      toileCtx.fillStyle = TOILE_FOND
+      toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+      if (toileTex) toileTex.needsUpdate = true
+      sauverToile()
+      return true
+    },
     // Aperçu : écrit le mot courant avec les tracés de la police. Un second appel l'efface.
     apercu() {
       apercuVisible = !apercuVisible

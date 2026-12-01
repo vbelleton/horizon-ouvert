@@ -1727,6 +1727,7 @@
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Saisir un mot' }, position: '0.75 1.75 -2.1', rotation: '-20 0 0', clic: () => { if (window.DESSIN.saisirMot() === 'casque') avertir(s, 'Le mot se tape sur ordinateur. Sur casque, pas encore de clavier.') } })
     const police = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police : arrêt' }, position: '0.75 0.12 -2.1', rotation: '-20 0 0', clic: () => maj(police, { texte: window.DESSIN.policeSuivante() }) })
     // Importer un fichier de l'appareil (image ou texte). Rien n'est envoyé ni sauvegardé.
+    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer la toile' }, position: '-1.75 1.12 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacerToile() })
     const importer = () => ouvrirImport(s)
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Importer' }, position: '0.75 0.42 -2.1', rotation: '-20 0 0', clic: importer })
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.42 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
