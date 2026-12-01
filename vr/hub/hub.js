@@ -1641,9 +1641,11 @@
   function construireDessin() {
     const s = nouvelleSalle('dessin')
     plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 2.85 -3.4', donnees: { titre: 'Dessiner', texte: 'Appuie sur la gâchette et trace dans l’air. Les traits restent ici jusqu’à effacement.' } })
-    const couleur = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: '-0.75 0.95 -2.1', rotation: '-20 0 0', clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
-    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer' }, position: '0.75 0.95 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
-    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    const couleur = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: '-0.75 1.12 -2.1', rotation: '-20 0 0', clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
+    const calque = plaque(s, { w: 1.4, h: 0.24, dessin: 'bouton', donnees: { texte: 'Calque : Décor' }, position: '0.75 1.12 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.calqueSuivant(); maj(calque, { texte: 'Calque : ' + c.nom }); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
+    const voir = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: '-0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
+    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: '0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.42 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
     // Les deux manettes savent tracer.
     document.querySelectorAll('[laser-controls]').forEach((m) => m.setAttribute('trait-manette', ''))
     return s
