@@ -133,6 +133,7 @@
   let policeLisible = true
   let glyphes = {}
   let groupePolice = null
+  let apercuGroupe = null
 
   function lirePolice() {
     try {
@@ -349,6 +350,42 @@
       return c
     },
     restaurer,
+    // Aperçu : écrit le mot avec les tracés de la police. Un second appel l'efface.
+    // Chaque lettre est ramenée à l'origine, puis posée à la suite, sans échelle.
+    apercu(mot) {
+      const racine = document.getElementById('salle-dessin')
+      if (!racine) return false
+      if (!apercuGroupe) {
+        apercuGroupe = new THREE.Group()
+        apercuGroupe.name = 'apercu'
+        racine.object3D.add(apercuGroupe)
+      }
+      if (apercuGroupe.children.length) {
+        apercuGroupe.children.slice().forEach((l) => { apercuGroupe.remove(l); liberer(l) })
+        return false
+      }
+      const Z = -2.6
+      const BASE = 2.2
+      let curseur = -1.2
+      ;(mot || '').toUpperCase().split('').forEach((ch) => {
+        const traits = glyphes[ch] || []
+        if (!traits.length) { curseur += 0.3; return }
+        // Boîte de la lettre, pour la ramener à (0,0)
+        let minX = Infinity, minY = Infinity, maxX = -Infinity
+        traits.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]); minY = Math.min(minY, pts[k + 1]) } })
+        traits.forEach((pts) => {
+          const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
+          if (!n) return
+          const tr = nouveauTrait(COULEUR_POLICE, 0)
+          for (let k = 0; k < n; k++) {
+            ajouterPoint(tr, new THREE.Vector3(curseur + (pts[k * 3] - minX), BASE + (pts[k * 3 + 1] - minY), Z))
+          }
+          apercuGroupe.add(tr.ligne)
+        })
+        curseur += (maxX - minX) + 0.12
+      })
+      return apercuGroupe.children.length
+    },
     // Cycle : arrêt -> A -> B -> ... -> Z -> arrêt. Renvoie le libellé à afficher.
     policeSuivante() {
       if (!policeOn) { policeOn = true; lettreIdx = 0 }
