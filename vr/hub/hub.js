@@ -1673,6 +1673,8 @@
     if (f.type.startsWith('image/')) {
       const url = URL.createObjectURL(f)
       const panneau = document.createElement('a-plane')
+      panneau.setAttribute('class', 'cliquable')
+      panneau.setAttribute('deplacable', '')
       panneau.setAttribute('width', '1.2')
       panneau.setAttribute('height', '0.9')
       panneau.setAttribute('position', `${-1.2 + decalage} 1.6 -2.6`)
@@ -1693,7 +1695,9 @@
       const lecteur = new FileReader()
       lecteur.onload = () => {
         const texte = String(lecteur.result || '').slice(0, 600)
-        plaque(salle, { w: 1.4, h: 1.0, dessin: 'texte', position: `${-1.2 + decalage} 1.6 -2.6`, donnees: { titre: f.name, texte: texte || 'Fichier vide.' } })
+        const fiche = plaque(salle, { w: 1.4, h: 1.0, dessin: 'texte', position: `${-1.2 + decalage} 1.6 -2.6`, donnees: { titre: f.name, texte: texte || 'Fichier vide.' } })
+        fiche.classList.add('cliquable')
+        fiche.setAttribute('deplacable', '')
       }
       lecteur.readAsText(f)
     }

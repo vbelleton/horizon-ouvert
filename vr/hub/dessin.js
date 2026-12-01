@@ -107,12 +107,64 @@
     })
   }
 
+  // Un panneau importé se prend à la gâchette quand le rayon le vise, et se pose
+  // quand on relâche. Pendant qu'on le tient, la manette ne trace pas.
+  AFRAME.registerComponent('deplacable', {
+    init() {
+      this.main = null
+      this.tenu = null
+      this.survolant = false
+      this.prendre = () => {
+        if (!this.main || this.tenu) return
+        this.tenu = this.main
+        this.tenu.object3D.attach(this.el.object3D)
+      }
+      this.lacher = () => {
+        if (!this.tenu) return
+        const parent = this.el.parentEl
+        if (parent) parent.object3D.attach(this.el.object3D)
+        this.tenu = null
+        if (!this.survolant) this.nettoyer()
+      }
+      this.survol = (ev) => {
+        this.survolant = true
+        if (this.main) return
+        const main = ev.detail.el
+        this.main = main
+        if (!main.__panneaux) main.__panneaux = new Set()
+        main.__panneaux.add(this.el)
+        main.addEventListener('triggerdown', this.prendre)
+        main.addEventListener('triggerup', this.lacher)
+      }
+      this.fin = () => {
+        this.survolant = false
+        if (!this.tenu) this.nettoyer()
+      }
+      this.el.addEventListener('raycaster-intersected', this.survol)
+      this.el.addEventListener('raycaster-intersected-cleared', this.fin)
+    },
+    nettoyer() {
+      if (!this.main) return
+      this.main.removeEventListener('triggerdown', this.prendre)
+      this.main.removeEventListener('triggerup', this.lacher)
+      if (this.main.__panneaux) this.main.__panneaux.delete(this.el)
+      this.main = null
+    },
+    remove() {
+      this.el.removeEventListener('raycaster-intersected', this.survol)
+      this.el.removeEventListener('raycaster-intersected-cleared', this.fin)
+      this.nettoyer()
+    },
+  })
+
   AFRAME.registerComponent('trait-manette', {
     init() {
       this.trait = null
       this.enfonce = false
       this.onDown = () => {
         if (!window.__hub || window.__hub.salles() !== 'dessin') return
+        // Un panneau visé ou tenu a la priorité : pas de trait.
+        if (this.el.__panneaux && this.el.__panneaux.size) return
         // Un bouton visé a la priorité : on ne commence pas de trait sur lui.
         const r = this.el.components.raycaster
         const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e.classList.contains('cliquable')))
