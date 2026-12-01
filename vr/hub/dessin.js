@@ -352,6 +352,157 @@
     },
   })
 
+
+  // ---- Toile 2D -----------------------------------------------------------------
+  // Une vraie surface : on dessine dessus, la pointe de l'outil est visible, et la
+  // couleur se choisit dans une palette complète (toutes les nuances).
+  const TOILE_W = 1600
+  const TOILE_H = 1000
+  const TOILE_CLE = 'horizon-ouvert.toile.v1'
+  const TOILE_FOND = '#131B33'
+  const PINCEAUX_PX = [3, 10, 24]
+  let toileEl = null
+  let toileCanvas = null
+  let toileCtx = null
+  let toileTex = null
+  let toileLisible = true
+  let couleurToile = '#EAF0FA'
+  let curseur = null
+
+  function creerToileCanvas() {
+    toileCanvas = document.createElement('canvas')
+    toileCanvas.width = TOILE_W
+    toileCanvas.height = TOILE_H
+    toileCtx = toileCanvas.getContext('2d')
+    toileCtx.fillStyle = TOILE_FOND
+    toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+    try {
+      const brut = localStorage.getItem(TOILE_CLE)
+      if (brut) {
+        const img = new Image()
+        img.onload = () => { toileCtx.drawImage(img, 0, 0, TOILE_W, TOILE_H); if (toileTex) toileTex.needsUpdate = true }
+        img.src = brut
+      }
+    } catch (e) {
+      toileLisible = false
+      console.warn('[hub] toile illisible, elle ne sera pas modifiée', e)
+    }
+  }
+
+  function sauverToile() {
+    if (!toileLisible) return
+    try { localStorage.setItem(TOILE_CLE, toileCanvas.toDataURL('image/jpeg', 0.85)) } catch (e) { /* stockage plein ou indisponible */ }
+  }
+
+  // Le point visé sur la toile, en pixels de la toile (ou null).
+  function visee(el) {
+    const r = el.components && el.components.raycaster
+    if (!r || !r.intersections || !toileEl) return null
+    const i = r.intersections.find((x) => x.object && x.object.el === toileEl && x.uv)
+    if (!i) return null
+    return { x: i.uv.x * TOILE_W, y: (1 - i.uv.y) * TOILE_H, point: i.point }
+  }
+
+  function traitToile(a, b, px, couleur) {
+    toileCtx.strokeStyle = couleur
+    toileCtx.fillStyle = couleur
+    toileCtx.lineWidth = px
+    toileCtx.lineCap = 'round'
+    toileCtx.lineJoin = 'round'
+    toileCtx.beginPath()
+    if (!a) { toileCtx.arc(b.x, b.y, px / 2, 0, Math.PI * 2); toileCtx.fill() }
+    else { toileCtx.moveTo(a.x, a.y); toileCtx.lineTo(b.x, b.y); toileCtx.stroke() }
+    if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // Une copie de la toile, pour annuler un coup de pinceau.
+  function copieToile() {
+    const c = document.createElement('canvas')
+    c.width = TOILE_W; c.height = TOILE_H
+    c.getContext('2d').drawImage(toileCanvas, 0, 0)
+    return c
+  }
+
+  function montrerCurseur(point, px) {
+    if (!curseur) return
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return
+    const local = point.clone()
+    racine.object3D.worldToLocal(local)
+    curseur.position.set(local.x, local.y, local.z + 0.02)
+    const rayon = (px / 2) * (2.2 / TOILE_W)
+    curseur.scale.setScalar(rayon)
+    curseur.material.color.set(couleurToile)
+    curseur.visible = true
+  }
+  function cacherCurseur() { if (curseur) curseur.visible = false }
+
+  // La palette : toute la teinte, avec clair et foncé. Un clic prend la couleur visée.
+  let palettePixels = null
+  function palette(salle) {
+    const c = document.createElement('canvas')
+    c.width = 512; c.height = 256
+    const g = c.getContext('2d')
+    const teintes = g.createLinearGradient(0, 0, c.width, 0)
+    for (let i = 0; i <= 6; i++) teintes.addColorStop(i / 6, `hsl(${i * 60}, 100%, 50%)`)
+    g.fillStyle = teintes; g.fillRect(0, 0, c.width, c.height)
+    const clair = g.createLinearGradient(0, 0, 0, c.height)
+    clair.addColorStop(0, 'rgba(255,255,255,1)'); clair.addColorStop(0.5, 'rgba(255,255,255,0)')
+    clair.addColorStop(0.5, 'rgba(0,0,0,0)'); clair.addColorStop(1, 'rgba(0,0,0,1)')
+    g.fillStyle = clair; g.fillRect(0, 0, c.width, c.height)
+    palettePixels = g
+    const el = document.createElement('a-plane')
+    el.setAttribute('class', 'cliquable')
+    el.setAttribute('width', '0.6')
+    el.setAttribute('height', '0.3')
+    el.setAttribute('position', '1.7 1.45 -2.7')
+    el.setAttribute('material', { color: '#FFFFFF', side: 'double' })
+    salle.appendChild(el)
+    el.addEventListener('loaded', () => {
+      const mat = el.getObject3D('mesh') && el.getObject3D('mesh').material
+      if (!mat) return
+      const tex = new AFRAME.THREE.CanvasTexture(c)
+      tex.colorSpace = AFRAME.THREE.SRGBColorSpace
+      mat.map = tex; mat.needsUpdate = true
+    })
+    el.palette = true
+    return el
+  }
+
+  // Couleur visée sur la palette, en hexadécimal.
+  function couleurPalette(uv) {
+    if (!palettePixels) return null
+    const x = Math.min(511, Math.max(0, Math.floor(uv.x * 512)))
+    const y = Math.min(255, Math.max(0, Math.floor((1 - uv.y) * 256)))
+    const [r, g, b] = palettePixels.getImageData(x, y, 1, 1).data
+    return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
+  }
+
+  // Construit la toile dans la salle de dessin.
+  function toile(salle) {
+    creerToileCanvas()
+    toileEl = document.createElement('a-plane')
+    toileEl.setAttribute('class', 'cliquable')
+    toileEl.setAttribute('width', '2.2')
+    toileEl.setAttribute('height', '1.375')
+    toileEl.setAttribute('position', '0 1.55 -3.0')
+    toileEl.setAttribute('material', { color: '#FFFFFF', side: 'double' })
+    salle.appendChild(toileEl)
+    toileEl.addEventListener('loaded', () => {
+      const mat = toileEl.getObject3D('mesh') && toileEl.getObject3D('mesh').material
+      if (!mat) return
+      toileTex = new AFRAME.THREE.CanvasTexture(toileCanvas)
+      toileTex.colorSpace = AFRAME.THREE.SRGBColorSpace
+      mat.map = toileTex; mat.needsUpdate = true
+    })
+    // Curseur : une bague de la couleur et de la taille de la pointe.
+    const racine = salle.object3D
+    curseur = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32), new THREE.MeshBasicMaterial({ color: couleurToile, transparent: true, opacity: 0.9, depthTest: false }))
+    curseur.visible = false
+    racine.add(curseur)
+    return toileEl
+  }
+
   // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
   const HISTORIQUE_MAX = 30
   const annulations = []
@@ -368,6 +519,19 @@
         if (!window.__hub || window.__hub.salles() !== 'dessin') return
         // Un panneau visé ou tenu a la priorité : pas de trait.
         if (this.el.__panneaux && this.el.__panneaux.size) return
+        // Palette : un clic prend la couleur visée.
+        const r0 = this.el.components.raycaster
+        const surPalette = r0 && r0.intersections && r0.intersections.find((x) => x.object && x.object.el && x.object.el.palette && x.uv)
+        if (surPalette) { const c = couleurPalette(surPalette.uv); if (c) couleurToile = c; return }
+        // Toile : on dessine sur la surface.
+        const v0 = visee(this.el)
+        if (v0 && toileCtx) {
+          noter({ t: 'toile', snap: copieToile() })
+          this.surToile = { dernier: null }
+          traitToile(null, v0, PINCEAUX_PX[tailleIdx], couleurToile)
+          this.surToile.dernier = v0
+          return
+        }
         // Un bouton visé a la priorité : on ne commence pas de trait sur lui.
         const r = this.el.components.raycaster
         const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e.classList.contains('cliquable')))
@@ -390,6 +554,7 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
+        if (this.surToile) { this.surToile = null; sauverToile(); return }
         if (this.trait && this.trait.lettre) {
           // Tracé de police : on le range dans la lettre, sans l'annuler.
           const pos = this.trait.ligne.geometry.attributes.position
@@ -413,6 +578,18 @@
       this.el.addEventListener('triggerup', this.onUp)
     },
     tick() {
+      if (this.surToile) {
+        const v = visee(this.el)
+        if (v) {
+          traitToile(this.surToile.dernier, v, PINCEAUX_PX[tailleIdx], couleurToile)
+          this.surToile.dernier = v
+          montrerCurseur(v.point, PINCEAUX_PX[tailleIdx])
+        } else {
+          this.surToile.dernier = null
+          cacherCurseur()
+        }
+        return
+      }
       if (!this.enfonce || !this.trait) return
       const t = this.trait
       if (t.n >= MAX_POINTS) { this.enfonce = false; return } // trait trop long : on s'arrête
@@ -446,6 +623,9 @@
       return c
     },
     restaurer,
+    toile,
+    palette,
+    couleurToile() { return couleurToile },
     // Aperçu : écrit le mot courant avec les tracés de la police. Un second appel l'efface.
     apercu() {
       apercuVisible = !apercuVisible
@@ -511,6 +691,13 @@
     annuler() {
       const e = annulations.pop()
       if (!e) return false
+      if (e.t === 'toile') {
+        toileCtx.clearRect(0, 0, TOILE_W, TOILE_H)
+        toileCtx.drawImage(e.snap, 0, 0)
+        if (toileTex) toileTex.needsUpdate = true
+        sauverToile()
+        return true
+      }
       if (e.t === 'trait') {
         if (e.groupe) e.groupe.remove(e.ligne)
         liberer(e.ligne)
