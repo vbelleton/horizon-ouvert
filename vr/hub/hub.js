@@ -1646,8 +1646,9 @@
     const voir = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: '-0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: '0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.42 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
-    // Les deux manettes savent tracer.
+    // Les deux manettes savent tracer, et on retrouve les traits de la dernière visite.
     document.querySelectorAll('[laser-controls]').forEach((m) => m.setAttribute('trait-manette', ''))
+    window.DESSIN.restaurer()
     return s
   }
 

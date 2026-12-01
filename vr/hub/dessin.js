@@ -23,6 +23,28 @@
     return { ligne: new THREE.Line(geo, mat), n: 0, dernier: null }
   }
 
+  // Sauvegarde : les traits et les calques restent dans ce navigateur (localStorage).
+  // Si la clé ne se lit pas, on ne l'écrase jamais : on garde ce qu'on n'a pas su lire.
+  const CLE = 'horizon-ouvert.dessin.v1'
+  let lisible = true
+  function lire() {
+    try {
+      const brut = localStorage.getItem(CLE)
+      if (!brut) return null
+      const d = JSON.parse(brut)
+      if (!d || !Array.isArray(d.calques)) throw new Error('format')
+      return d
+    } catch (e) {
+      lisible = false
+      console.warn('[hub] dessin illisible, il ne sera pas modifié', e)
+      return null
+    }
+  }
+  function ecrire(d) {
+    if (!lisible) return
+    try { localStorage.setItem(CLE, JSON.stringify(d)) } catch (e) { /* stockage indisponible : on dessine quand même */ }
+  }
+
   // Calques : un groupe par calque, dans la salle. Un trait va toujours sur le calque
   // actif ; un calque caché ne reçoit plus de traits et ne se voit plus.
   const NOMS_CALQUES = ['Décor', 'Personnages', 'Bulles']
@@ -40,6 +62,49 @@
     }
     c.groupe.visible = c.visible
     return c.groupe
+  }
+
+  function photo() {
+    return {
+      v: 1,
+      actif,
+      calques: calques.map((c) => {
+        const traits = c.groupe ? c.groupe.children.map((l) => {
+          const pos = l.geometry.attributes.position
+          const n = l.geometry.drawRange.count
+          const pts = []
+          for (let i = 0; i < n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
+          return { c: l.material.color.getHexString(), pts }
+        }) : []
+        return { visible: c.visible, traits }
+      }),
+    }
+  }
+
+  function sauver() { ecrire(photo()) }
+
+  // Remet les traits sauvegardés dans la salle (au chargement de la salle de dessin).
+  function restaurer() {
+    const d = lire()
+    if (!d) return
+    actif = Math.min(Math.max(+d.actif || 0, 0), calques.length - 1)
+    d.calques.forEach((cd, i) => {
+      if (!calques[i] || !cd) return
+      calques[i].visible = cd.visible !== false
+      const g = groupeDe(i)
+      if (!g) return
+      ;(cd.traits || []).forEach((t) => {
+        const n = Math.min(Math.floor(t.pts.length / 3), MAX_POINTS)
+        if (!n) return
+        const tr = nouveauTrait('#' + t.c)
+        const pos = tr.ligne.geometry.attributes.position
+        for (let k = 0; k < n; k++) pos.setXYZ(k, t.pts[k * 3], t.pts[k * 3 + 1], t.pts[k * 3 + 2])
+        pos.needsUpdate = true
+        tr.ligne.geometry.setDrawRange(0, n)
+        tr.n = n
+        g.add(tr.ligne)
+      })
+    })
   }
 
   AFRAME.registerComponent('trait-manette', {
@@ -60,7 +125,11 @@
         this.trait = nouveauTrait(window.DESSIN.couleur)
         groupe.add(this.trait.ligne)
       }
-      this.onUp = () => { this.enfonce = false; this.trait = null }
+      this.onUp = () => {
+        if (this.trait) sauver()
+        this.enfonce = false
+        this.trait = null
+      }
       this.el.addEventListener('triggerdown', this.onDown)
       this.el.addEventListener('triggerup', this.onUp)
     },
@@ -99,8 +168,10 @@
       const c = calques[actif]
       c.visible = !c.visible
       if (c.groupe) c.groupe.visible = c.visible
+      sauver()
       return c
     },
+    restaurer,
     couleurSuivante() {
       const i = COULEURS.indexOf(window.DESSIN.couleur)
       window.DESSIN.couleur = COULEURS[(i + 1) % COULEURS.length]
@@ -111,6 +182,7 @@
       const c = calques[actif]
       if (!c.groupe) return
       c.groupe.children.slice().forEach((l) => { c.groupe.remove(l); l.geometry.dispose(); l.material.dispose() })
+      sauver()
     },
   }
 })()
