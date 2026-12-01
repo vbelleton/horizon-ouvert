@@ -186,6 +186,20 @@
   let apercuVisible = false
   let champMot = null
 
+  // Hauteur médiane des lettres déjà dessinées, ramenée à HAUTEUR_LETTRE.
+  function hauteurReference() {
+    const hauteurs = []
+    Object.values(glyphes).forEach((traits) => {
+      let minY = Infinity, maxY = -Infinity
+      traits.forEach((pts) => { for (let k = 1; k < pts.length; k += 3) { minY = Math.min(minY, pts[k]); maxY = Math.max(maxY, pts[k]) } })
+      if (maxY - minY > 0.001) hauteurs.push(maxY - minY)
+    })
+    if (!hauteurs.length) return 1
+    hauteurs.sort((a, b) => a - b)
+    const mediane = hauteurs[Math.floor(hauteurs.length / 2)]
+    return HAUTEUR_LETTRE / mediane
+  }
+
   function construireApercu() {
     const racine = document.getElementById('salle-dessin')
     if (!racine) return
@@ -199,15 +213,16 @@
     if (!apercuVisible) return
     const Z = -2.6
     const BASE = 2.2
-    // Boîte de chaque lettre, puis sa mise à l'échelle.
+    // Une seule échelle pour toute la police : la hauteur médiane des lettres dessinées
+    // devient HAUTEUR_LETTRE. Une lettre tracée plus petite reste plus petite (un I
+    // n'est pas un O), et toutes les lettres reposent sur la même ligne de base.
+    const echelle = hauteurReference()
     const lettres = motCourant.split('').map((ch) => {
       if (ch === ' ') return { ch, espace: true, avance: ESPACE_MOT }
       const traits = glyphes[ch] || []
       if (!traits.length) return { ch, vide: true, avance: ESPACE_MOT }
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-      traits.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]); minY = Math.min(minY, pts[k + 1]); maxY = Math.max(maxY, pts[k + 1]) } })
-      const h = maxY - minY
-      const echelle = h > 0.001 ? HAUTEUR_LETTRE / h : 1
+      let minX = Infinity, minY = Infinity, maxX = -Infinity
+      traits.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]); minY = Math.min(minY, pts[k + 1]) } })
       return { ch, traits, minX, minY, echelle, avance: (maxX - minX) * echelle + ESPACE_LETTRE }
     })
     const largeur = lettres.reduce((t, l) => t + l.avance, 0)
