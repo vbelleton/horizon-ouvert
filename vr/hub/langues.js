@@ -96,6 +96,13 @@
 
   function construire(o) {
     const { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle } = o
+    // Verre dépoli du thème s'il est chargé, sinon un simple panneau sombre.
+    const T = racine.HUB_THEME
+    const panneauVerre = (ctx, W, H, r, accent) => (T && T.verre
+      ? T.verre(ctx, 4, 4, W - 8, H - 8, r, { dense: true, accent })
+      : rect(ctx, 4, 4, W - 8, H - 8, r, 'rgba(14,20,40,0.9)', accent))
+    const JUSTE = C.juste || '#9cc5a1'
+    const CLAIR = C.clair || '#d9dde4'
     const source = racine.PHRASES_TATOEBA
     const s = o.nouvelleSalle('langues')
     if (!source || !source.phrases.length) return s
@@ -136,7 +143,7 @@
     // ---- Dessins ----
 
     DESSINS.carteLangue = (ctx, W, H, d) => {
-      rect(ctx, 4, 4, W - 8, H - 8, 28, 'rgba(16,21,31,0.94)', C.or)
+      panneauVerre(ctx, W, H, 28, C.or)
       const m = 56
       ctx.textAlign = 'left'
       ctx.fillStyle = C.or
@@ -151,7 +158,7 @@
       if (d.verso) {
         ctx.fillStyle = C.or
         ctx.fillRect(m, y - H * 0.035, W * 0.12, 3)
-        ctx.fillStyle = C.sauge
+        ctx.fillStyle = JUSTE
         ctx.font = `${H * 0.08}px ${SERIF}`
         y = paragraphe(ctx, d.verso, m, y + H * 0.07, W - 2 * m, H * 0.1, 3)
       }
@@ -167,13 +174,13 @@
         ctx.font = `600 ${H * 0.06}px ${SERIF}`
         ctx.fillText(en, m, y)
         const x = m + ctx.measureText(en).width
-        ctx.fillStyle = C.sauge
+        ctx.fillStyle = JUSTE
         ctx.font = `${H * 0.06}px ${SERIF}`
         ctx.fillText('  ·  ' + fr, x, y)
         y += H * 0.085
       }
       if (d.texte) {
-        ctx.fillStyle = '#d9dde4'
+        ctx.fillStyle = CLAIR
         ctx.font = `${H * 0.06}px ${SERIF}`
         paragraphe(ctx, d.texte, m, Math.max(y, H * 0.3) + H * 0.02, W - 2 * m, H * 0.078, 6)
       }
@@ -184,7 +191,7 @@
     }
 
     DESSINS.notreTexte = (ctx, W, H, d) => {
-      rect(ctx, 4, 4, W - 8, H - 8, 26, 'rgba(16,21,31,0.88)', null)
+      panneauVerre(ctx, W, H, 26, null)
       const m = 36
       ctx.textAlign = 'left'
       ctx.fillStyle = C.or
@@ -192,7 +199,7 @@
       ctx.fillText(d.titre.toUpperCase(), m, H * 0.12)
       let y = H * 0.24
       for (const l of d.lignes || []) {
-        ctx.fillStyle = l.ton === 'doux' ? C.doux : l.ton === 'sauge' ? C.sauge : C.texte
+        ctx.fillStyle = l.ton === 'doux' ? C.doux : l.ton === 'sauge' ? JUSTE : C.texte
         ctx.font = `${l.gras ? '600 ' : ''}${H * (l.petit ? 0.052 : 0.062)}px ${l.serif ? SERIF : SANS}`
         y = paragraphe(ctx, l.t, m, y, W - 2 * m, H * (l.petit ? 0.068 : 0.08), 6) + H * 0.025
       }
@@ -391,9 +398,9 @@
   racine.LANGUES = { INTERVALLES, REVUES_MAX, NOUVELLES, id, jour, apres, sens, composer, bilan, construire }
   // hub.js construit les salles déclarées ici, avec ses outils de dessin.
   ;(racine.HUB_SALLES = racine.HUB_SALLES || []).push({
-    portail: { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true, teinte: '#d9e6f4' },
-    // Un ciel de petit matin, bleu calme.
-    ciel: [[0, '#16233a'], [0.33, '#4d6a8f'], [0.48, '#dfe3ea'], [0.51, '#58687c'], [1, '#1a2230']],
+    portail: { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true },
+    // Bleu nuit, un horizon à peine lumineux, comme les autres salles.
+    ciel: [[0, '#04060D'], [0.3, '#0B1020'], [0.44, '#121B34'], [0.49, '#1E3A5C'], [0.5, '#2C5A80'], [0.505, '#141C33'], [0.6, '#0B1020'], [1, '#04060D']],
     construire,
   })
 })(typeof window !== 'undefined' ? window : globalThis)

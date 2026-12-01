@@ -1,0 +1,510 @@
+/* Salle de dessin : on trace dans l'air avec la gâchette de la manette.
+ *
+ * Chaque trait suit la manette tant que la gâchette est enfoncée. Les traits restent
+ * dans la salle, dans ce navigateur, et partent avec le bouton « Effacer ». Rien n'est
+ * envoyé ailleurs. Le composant n'agit que lorsque la salle de dessin est ouverte.
+ * Chargé avant hub.js.
+ */
+/* global AFRAME, THREE */
+(function () {
+  'use strict'
+
+  const MAX_POINTS = 2000
+  const PAS_MIN = 0.004 // mètres : pas de point tant que la main n'a pas bougé
+  const COULEURS = ['#4FD1FF', '#FFD166', '#EAF0FA']
+
+  // Un trait = une ligne de points, sur une géométrie de taille fixe.
+  // Tailles du pinceau. « fin » trace une ligne fine ; les autres posent une bille
+  // à chaque point, de rayon r (en mètres).
+  const TAILLES = [{ nom: 'fin', r: 0 }, { nom: 'moyen', r: 0.006 }, { nom: 'gros', r: 0.014 }]
+  let tailleIdx = 0
+  const BILLE = new THREE.SphereGeometry(1, 8, 6)
+
+  function nouveauTrait(couleur, r) {
+    if (r > 0) {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(couleur), transparent: true, opacity: 0.95 })
+      return { ligne: new THREE.Group(), n: 0, dernier: null, r, mat }
+    }
+    const geo = new THREE.BufferGeometry()
+    const positions = new Float32Array(MAX_POINTS * 3)
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    geo.setDrawRange(0, 0)
+    const mat = new THREE.LineBasicMaterial({ color: new THREE.Color(couleur), transparent: true, opacity: 0.95 })
+    return { ligne: new THREE.Line(geo, mat), n: 0, dernier: null, r: 0 }
+  }
+
+  // Ajoute un point au trait : un sommet de ligne, ou une bille pour les gros pinceaux.
+  function ajouterPoint(t, p) {
+    if (t.r > 0) {
+      const bille = new THREE.Mesh(BILLE, t.mat)
+      bille.scale.setScalar(t.r)
+      bille.position.copy(p)
+      t.ligne.add(bille)
+    } else {
+      const pos = t.ligne.geometry.attributes.position
+      pos.setXYZ(t.n, p.x, p.y, p.z)
+      pos.needsUpdate = true
+      t.ligne.geometry.setDrawRange(0, t.n + 1)
+    }
+    t.n++
+    t.dernier = p
+  }
+
+  // Libère un trait (ligne, ou billes qui partagent un matériau).
+  function liberer(o) {
+    if (o.isLine) { o.geometry.dispose(); o.material.dispose(); return }
+    const premiere = o.children[0]
+    if (premiere) premiere.material.dispose()
+  }
+
+  // Sauvegarde : les traits et les calques restent dans ce navigateur (localStorage).
+  // Si la clé ne se lit pas, on ne l'écrase jamais : on garde ce qu'on n'a pas su lire.
+  const CLE = 'horizon-ouvert.dessin.v1'
+  let lisible = true
+  function lire() {
+    try {
+      const brut = localStorage.getItem(CLE)
+      if (!brut) return null
+      const d = JSON.parse(brut)
+      if (!d || !Array.isArray(d.calques)) throw new Error('format')
+      return d
+    } catch (e) {
+      lisible = false
+      console.warn('[hub] dessin illisible, il ne sera pas modifié', e)
+      return null
+    }
+  }
+  function ecrire(d) {
+    if (!lisible) return
+    try { localStorage.setItem(CLE, JSON.stringify(d)) } catch (e) { /* stockage indisponible : on dessine quand même */ }
+  }
+
+  // Calques : un groupe par calque, dans la salle. Un trait va toujours sur le calque
+  // actif ; un calque caché ne reçoit plus de traits et ne se voit plus.
+  const NOMS_CALQUES = ['Décor', 'Personnages', 'Bulles']
+  const calques = NOMS_CALQUES.map((nom, i) => ({ nom, index: i, groupe: null, visible: true }))
+  let actif = 0
+
+  function groupeDe(i) {
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return null
+    const c = calques[i]
+    if (!c.groupe) {
+      c.groupe = new THREE.Group()
+      c.groupe.name = 'calque-' + i
+      racine.object3D.add(c.groupe)
+    }
+    c.groupe.visible = c.visible
+    return c.groupe
+  }
+
+  function photo() {
+    return {
+      v: 1,
+      actif,
+      calques: calques.map((c) => {
+        const traits = c.groupe ? c.groupe.children.map((l) => {
+          const pts = []
+          if (l.isLine) {
+            const pos = l.geometry.attributes.position
+            const n = l.geometry.drawRange.count
+            for (let i = 0; i < n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
+            return { c: l.material.color.getHexString(), r: 0, pts }
+          }
+          l.children.forEach((b) => pts.push(+b.position.x.toFixed(4), +b.position.y.toFixed(4), +b.position.z.toFixed(4)))
+          const premiere = l.children[0]
+          return { c: premiere ? premiere.material.color.getHexString() : 'ffffff', r: premiere ? +premiere.scale.x.toFixed(4) : 0, pts }
+        }) : []
+        return { visible: c.visible, traits }
+      }),
+    }
+  }
+
+  function sauver() { ecrire(photo()) }
+
+  // ---- Atelier de police ------------------------------------------------------------
+  // Chaque lettre a son tracé, dessiné avec la manette. Les tracés sont enregistrés
+  // dans ce navigateur (clé à part, on ne touche pas aux calques).
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const POLICE_CLE = 'horizon-ouvert.police.v1'
+  const COULEUR_POLICE = '#EAF0FA'
+  let policeOn = false
+  let lettreIdx = 0
+  let policeLisible = true
+  let glyphes = {}
+  let groupePolice = null
+  let apercuGroupe = null
+  let hauteurFixe = null
+
+  function lirePolice() {
+    try {
+      const brut = localStorage.getItem(POLICE_CLE)
+      if (!brut) return
+      const d = JSON.parse(brut)
+      glyphes = (d && d.glyphes) || {}
+      hauteurFixe = (d && +d.hauteurFixe) || null
+    } catch (e) {
+      policeLisible = false
+      console.warn('[hub] police illisible, elle ne sera pas modifiée', e)
+    }
+  }
+  function sauverPolice() {
+    if (!policeLisible) return
+    try { localStorage.setItem(POLICE_CLE, JSON.stringify({ v: 1, glyphes, hauteurFixe })) } catch (e) { /* stockage indisponible */ }
+  }
+  function groupePoliceGet() {
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return null
+    if (!groupePolice) {
+      groupePolice = new THREE.Group()
+      groupePolice.name = 'police'
+      racine.object3D.add(groupePolice)
+    }
+    return groupePolice
+  }
+  // Affiche le tracé de la lettre courante, et rien d'autre.
+  function montrerLettre() {
+    const g = groupePoliceGet()
+    if (!g) return
+    g.children.slice().forEach((l) => { g.remove(l); liberer(l) })
+    g.visible = policeOn
+    if (!policeOn) return
+    const traits = glyphes[ALPHABET[lettreIdx]] || []
+    traits.forEach((pts) => {
+      const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
+      if (!n) return
+      const tr = nouveauTrait(COULEUR_POLICE, 0)
+      for (let k = 0; k < n; k++) ajouterPoint(tr, new THREE.Vector3(pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]))
+      g.add(tr.ligne)
+    })
+  }
+
+  // Aperçu : chaque lettre est ramenée à la même hauteur (0,36 m), à l'origine, puis posée
+  // à la suite avec un petit espace. Les espaces entre mots sont plus larges.
+  const HAUTEUR_LETTRE = 0.36
+  const ESPACE_LETTRE = 0.1
+  const ESPACE_MOT = 0.28
+  let motCourant = 'HORIZON'
+  let apercuVisible = false
+  let champMot = null
+
+  // Hauteur d'une lettre tracée (0 si rien de lisible).
+  function hauteurDe(traits) {
+    let minY = Infinity, maxY = -Infinity
+    traits.forEach((pts) => { for (let k = 1; k < pts.length; k += 3) { minY = Math.min(minY, pts[k]); maxY = Math.max(maxY, pts[k]) } })
+    return maxY - minY > 0.001 ? maxY - minY : 0
+  }
+
+  // Échelle de la police : la hauteur de la première lettre dessinée devient
+  // HAUTEUR_LETTRE, et reste fixée. Ainsi l'aperçu ne bouge pas quand on ajoute des lettres.
+  function hauteurReference() {
+    if (hauteurFixe) return HAUTEUR_LETTRE / hauteurFixe
+    const hauteurs = Object.values(glyphes).map(hauteurDe).filter((h) => h > 0).sort((a, b) => a - b)
+    if (!hauteurs.length) return 1
+    hauteurs.sort((a, b) => a - b)
+    const mediane = hauteurs[Math.floor(hauteurs.length / 2)]
+    return HAUTEUR_LETTRE / mediane
+  }
+
+  function construireApercu() {
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return
+    if (!apercuGroupe) {
+      apercuGroupe = new THREE.Group()
+      apercuGroupe.name = 'apercu'
+      racine.object3D.add(apercuGroupe)
+    }
+    apercuGroupe.children.slice().forEach((l) => { apercuGroupe.remove(l); liberer(l) })
+    apercuGroupe.visible = apercuVisible
+    if (!apercuVisible) return
+    const Z = -2.6
+    const BASE = 2.2
+    // Une seule échelle pour toute la police : la hauteur médiane des lettres dessinées
+    // devient HAUTEUR_LETTRE. Une lettre tracée plus petite reste plus petite (un I
+    // n'est pas un O), et toutes les lettres reposent sur la même ligne de base.
+    const echelle = hauteurReference()
+    const lettres = motCourant.split('').map((ch) => {
+      if (ch === ' ') return { ch, espace: true, avance: ESPACE_MOT }
+      const traits = glyphes[ch] || []
+      if (!traits.length) return { ch, vide: true, avance: ESPACE_MOT }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity
+      traits.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]); minY = Math.min(minY, pts[k + 1]) } })
+      return { ch, traits, minX, minY, echelle, avance: (maxX - minX) * echelle + ESPACE_LETTRE }
+    })
+    const largeur = lettres.reduce((t, l) => t + l.avance, 0)
+    let curseur = -largeur / 2
+    lettres.forEach((l) => {
+      if (!l.traits) { curseur += l.avance; return }
+      l.traits.forEach((pts) => {
+        const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
+        if (!n) return
+        const tr = nouveauTrait(COULEUR_POLICE, 0)
+        for (let k = 0; k < n; k++) {
+          ajouterPoint(tr, new THREE.Vector3(curseur + (pts[k * 3] - l.minX) * l.echelle, BASE + (pts[k * 3 + 1] - l.minY) * l.echelle, Z))
+        }
+        apercuGroupe.add(tr.ligne)
+      })
+      curseur += l.avance
+    })
+  }
+
+  // Remet les traits sauvegardés dans la salle (au chargement de la salle de dessin).
+  function restaurer() {
+    lirePolice()
+    const d = lire()
+    if (!d) return
+    actif = Math.min(Math.max(+d.actif || 0, 0), calques.length - 1)
+    d.calques.forEach((cd, i) => {
+      if (!calques[i] || !cd) return
+      calques[i].visible = cd.visible !== false
+      const g = groupeDe(i)
+      if (!g) return
+      ;(cd.traits || []).forEach((t) => {
+        const n = Math.min(Math.floor(t.pts.length / 3), MAX_POINTS)
+        if (!n) return
+        if (t.r > 0) {
+          const tr = nouveauTrait('#' + t.c, t.r)
+          for (let k = 0; k < n; k++) ajouterPoint(tr, new THREE.Vector3(t.pts[k * 3], t.pts[k * 3 + 1], t.pts[k * 3 + 2]))
+          g.add(tr.ligne)
+          return
+        }
+        const tr = nouveauTrait('#' + t.c, 0)
+        const pos = tr.ligne.geometry.attributes.position
+        for (let k = 0; k < n; k++) pos.setXYZ(k, t.pts[k * 3], t.pts[k * 3 + 1], t.pts[k * 3 + 2])
+        pos.needsUpdate = true
+        tr.ligne.geometry.setDrawRange(0, n)
+        tr.n = n
+        g.add(tr.ligne)
+      })
+    })
+  }
+
+  // Un panneau importé se prend à la gâchette quand le rayon le vise, et se pose
+  // quand on relâche. Pendant qu'on le tient, la manette ne trace pas.
+  AFRAME.registerComponent('deplacable', {
+    init() {
+      this.main = null
+      this.tenu = null
+      this.survolant = false
+      this.prendre = () => {
+        if (!this.main || this.tenu) return
+        this.tenu = this.main
+        this.tenu.object3D.attach(this.el.object3D)
+      }
+      this.lacher = () => {
+        if (!this.tenu) return
+        const parent = this.el.parentEl
+        if (parent) parent.object3D.attach(this.el.object3D)
+        this.tenu = null
+        if (!this.survolant) this.nettoyer()
+      }
+      this.survol = (ev) => {
+        this.survolant = true
+        if (this.main) return
+        const main = ev.detail.el
+        this.main = main
+        if (!main.__panneaux) main.__panneaux = new Set()
+        main.__panneaux.add(this.el)
+        main.addEventListener('triggerdown', this.prendre)
+        main.addEventListener('triggerup', this.lacher)
+      }
+      this.fin = () => {
+        this.survolant = false
+        if (!this.tenu) this.nettoyer()
+      }
+      this.el.addEventListener('raycaster-intersected', this.survol)
+      this.el.addEventListener('raycaster-intersected-cleared', this.fin)
+    },
+    nettoyer() {
+      if (!this.main) return
+      this.main.removeEventListener('triggerdown', this.prendre)
+      this.main.removeEventListener('triggerup', this.lacher)
+      if (this.main.__panneaux) this.main.__panneaux.delete(this.el)
+      this.main = null
+    },
+    remove() {
+      this.el.removeEventListener('raycaster-intersected', this.survol)
+      this.el.removeEventListener('raycaster-intersected-cleared', this.fin)
+      this.nettoyer()
+    },
+  })
+
+  // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
+  const HISTORIQUE_MAX = 30
+  const annulations = []
+  function noter(entree) {
+    annulations.push(entree)
+    if (annulations.length > HISTORIQUE_MAX) annulations.shift()
+  }
+
+  AFRAME.registerComponent('trait-manette', {
+    init() {
+      this.trait = null
+      this.enfonce = false
+      this.onDown = () => {
+        if (!window.__hub || window.__hub.salles() !== 'dessin') return
+        // Un panneau visé ou tenu a la priorité : pas de trait.
+        if (this.el.__panneaux && this.el.__panneaux.size) return
+        // Un bouton visé a la priorité : on ne commence pas de trait sur lui.
+        const r = this.el.components.raycaster
+        const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e.classList.contains('cliquable')))
+        if (vise) return
+        if (policeOn) {
+          const g = groupePoliceGet()
+          if (!g) return
+          this.enfonce = true
+          this.trait = nouveauTrait(COULEUR_POLICE, 0)
+          this.trait.lettre = ALPHABET[lettreIdx]
+          g.add(this.trait.ligne)
+          return
+        }
+        const calque = calques[actif]
+        if (!calque.visible) return // calque caché : on ne dessine pas dedans
+        const groupe = groupeDe(actif)
+        if (!groupe) return
+        this.enfonce = true
+        this.trait = nouveauTrait(window.DESSIN.couleur, TAILLES[tailleIdx].r)
+        groupe.add(this.trait.ligne)
+      }
+      this.onUp = () => {
+        if (this.trait && this.trait.lettre) {
+          // Tracé de police : on le range dans la lettre, sans l'annuler.
+          const pos = this.trait.ligne.geometry.attributes.position
+          const pts = []
+          for (let i = 0; i < this.trait.n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
+          if (pts.length) {
+            const l = this.trait.lettre
+            glyphes[l] = (glyphes[l] || []).concat([pts])
+            // La première lettre dessinée fixe l'échelle de toute la police.
+            if (!hauteurFixe) hauteurFixe = hauteurDe(glyphes[l]) || null
+            sauverPolice()
+          }
+        } else if (this.trait) {
+          noter({ t: 'trait', groupe: this.trait.ligne.parent, ligne: this.trait.ligne })
+          sauver()
+        }
+        this.enfonce = false
+        this.trait = null
+      }
+      this.el.addEventListener('triggerdown', this.onDown)
+      this.el.addEventListener('triggerup', this.onUp)
+    },
+    tick() {
+      if (!this.enfonce || !this.trait) return
+      const t = this.trait
+      if (t.n >= MAX_POINTS) { this.enfonce = false; return } // trait trop long : on s'arrête
+      const p = new THREE.Vector3()
+      this.el.object3D.getWorldPosition(p)
+      const racine = document.getElementById('salle-dessin').object3D
+      racine.worldToLocal(p)
+      if (t.dernier && t.dernier.distanceTo(p) < PAS_MIN) return
+      ajouterPoint(t, p)
+    },
+    remove() {
+      this.el.removeEventListener('triggerdown', this.onDown)
+      this.el.removeEventListener('triggerup', this.onUp)
+    },
+  })
+
+  // Efface tous les traits de la salle.
+  window.DESSIN = {
+    COULEURS,
+    couleur: COULEURS[0],
+    calqueActif() { return calques[actif] },
+    calqueSuivant() {
+      actif = (actif + 1) % calques.length
+      return calques[actif]
+    },
+    basculerVisible() {
+      const c = calques[actif]
+      c.visible = !c.visible
+      if (c.groupe) c.groupe.visible = c.visible
+      sauver()
+      return c
+    },
+    restaurer,
+    // Aperçu : écrit le mot courant avec les tracés de la police. Un second appel l'efface.
+    apercu() {
+      apercuVisible = !apercuVisible
+      construireApercu()
+      return apercuVisible
+    },
+    // Change le mot écrit dans l'aperçu (saisi au clavier) et le réaffiche s'il est visible.
+    fixerMot(mot) {
+      const propre = String(mot || '').toUpperCase().replace(/[^A-Z ]/g, '').slice(0, 24)
+      motCourant = propre || 'HORIZON'
+      construireApercu()
+      return motCourant
+    },
+    // Ouvre le champ de saisie du mot (un champ au-dessus de la page, sur ordinateur).
+    saisirMot() {
+      if (!champMot) {
+        champMot = document.createElement('input')
+        champMot.type = 'text'
+        champMot.placeholder = 'Mot à écrire'
+        champMot.maxLength = 24
+        champMot.value = motCourant === 'HORIZON' ? '' : motCourant
+        Object.assign(champMot.style, {
+          position: 'fixed', left: '12px', top: '12px', zIndex: '10', width: '240px',
+          font: '18px Inter, system-ui, sans-serif', padding: '8px 12px', borderRadius: '10px',
+          background: 'rgba(18,26,50,0.92)', color: '#EAF0FA', border: '1px solid rgba(79,209,255,0.6)',
+        })
+        champMot.addEventListener('input', () => {
+          window.DESSIN.fixerMot(champMot.value)
+          if (!apercuVisible) window.DESSIN.apercu()
+        })
+        document.body.appendChild(champMot)
+      }
+      champMot.style.display = 'block'
+      champMot.focus()
+      return motCourant
+    },
+    // Cycle : arrêt -> A -> B -> ... -> Z -> arrêt. Renvoie le libellé à afficher.
+    policeSuivante() {
+      if (!policeOn) { policeOn = true; lettreIdx = 0 }
+      else if (lettreIdx < ALPHABET.length - 1) lettreIdx++
+      else policeOn = false
+      montrerLettre()
+      return policeOn ? 'Police : ' + ALPHABET[lettreIdx] : 'Police : arrêt'
+    },
+    // Passe à la taille de pinceau suivante, et renvoie son nom.
+    tailleSuivante() {
+      tailleIdx = (tailleIdx + 1) % TAILLES.length
+      return TAILLES[tailleIdx].nom
+    },
+    couleurSuivante() {
+      const i = COULEURS.indexOf(window.DESSIN.couleur)
+      window.DESSIN.couleur = COULEURS[(i + 1) % COULEURS.length]
+      return window.DESSIN.couleur
+    },
+    // Efface les traits du calque actif seulement.
+    effacer() {
+      if (policeOn) {
+        delete glyphes[ALPHABET[lettreIdx]]
+        sauverPolice()
+        montrerLettre()
+        return
+      }
+      const c = calques[actif]
+      if (!c.groupe) return
+      const lignes = c.groupe.children.slice()
+      if (!lignes.length) return
+      noter({ t: 'effacer', groupe: c.groupe, lignes })
+      lignes.forEach((l) => c.groupe.remove(l))
+      sauver()
+    },
+    // Annule la dernière action : un trait disparaît, ou un effacement est rendu.
+    annuler() {
+      const e = annulations.pop()
+      if (!e) return false
+      if (e.t === 'trait') {
+        if (e.groupe) e.groupe.remove(e.ligne)
+        liberer(e.ligne)
+      } else {
+        e.lignes.forEach((l) => e.groupe.add(l))
+      }
+      sauver()
+      return true
+    },
+  }
+})()
