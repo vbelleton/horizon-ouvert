@@ -134,6 +134,7 @@
   let glyphes = {}
   let groupePolice = null
   let apercuGroupe = null
+  let hauteurFixe = null
 
   function lirePolice() {
     try {
@@ -141,6 +142,7 @@
       if (!brut) return
       const d = JSON.parse(brut)
       glyphes = (d && d.glyphes) || {}
+      hauteurFixe = (d && +d.hauteurFixe) || null
     } catch (e) {
       policeLisible = false
       console.warn('[hub] police illisible, elle ne sera pas modifiée', e)
@@ -148,7 +150,7 @@
   }
   function sauverPolice() {
     if (!policeLisible) return
-    try { localStorage.setItem(POLICE_CLE, JSON.stringify({ v: 1, glyphes })) } catch (e) { /* stockage indisponible */ }
+    try { localStorage.setItem(POLICE_CLE, JSON.stringify({ v: 1, glyphes, hauteurFixe })) } catch (e) { /* stockage indisponible */ }
   }
   function groupePoliceGet() {
     const racine = document.getElementById('salle-dessin')
@@ -186,14 +188,18 @@
   let apercuVisible = false
   let champMot = null
 
-  // Hauteur médiane des lettres déjà dessinées, ramenée à HAUTEUR_LETTRE.
+  // Hauteur d'une lettre tracée (0 si rien de lisible).
+  function hauteurDe(traits) {
+    let minY = Infinity, maxY = -Infinity
+    traits.forEach((pts) => { for (let k = 1; k < pts.length; k += 3) { minY = Math.min(minY, pts[k]); maxY = Math.max(maxY, pts[k]) } })
+    return maxY - minY > 0.001 ? maxY - minY : 0
+  }
+
+  // Échelle de la police : la hauteur de la première lettre dessinée devient
+  // HAUTEUR_LETTRE, et reste fixée. Ainsi l'aperçu ne bouge pas quand on ajoute des lettres.
   function hauteurReference() {
-    const hauteurs = []
-    Object.values(glyphes).forEach((traits) => {
-      let minY = Infinity, maxY = -Infinity
-      traits.forEach((pts) => { for (let k = 1; k < pts.length; k += 3) { minY = Math.min(minY, pts[k]); maxY = Math.max(maxY, pts[k]) } })
-      if (maxY - minY > 0.001) hauteurs.push(maxY - minY)
-    })
+    if (hauteurFixe) return HAUTEUR_LETTRE / hauteurFixe
+    const hauteurs = Object.values(glyphes).map(hauteurDe).filter((h) => h > 0).sort((a, b) => a - b)
     if (!hauteurs.length) return 1
     hauteurs.sort((a, b) => a - b)
     const mediane = hauteurs[Math.floor(hauteurs.length / 2)]
@@ -369,6 +375,8 @@
           if (pts.length) {
             const l = this.trait.lettre
             glyphes[l] = (glyphes[l] || []).concat([pts])
+            // La première lettre dessinée fixe l'échelle de toute la police.
+            if (!hauteurFixe) hauteurFixe = hauteurDe(glyphes[l]) || null
             sauverPolice()
           }
         } else if (this.trait) {
