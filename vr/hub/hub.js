@@ -1638,6 +1638,74 @@
   // On trace avec la gâchette de la manette (dessin.js). Deux boutons : changer de
   // couleur, effacer. Rien n'est enregistré : les traits disparaissent à la fermeture.
 
+  // ---- Import d'un fichier de l'appareil (atelier de dessin) -----------------------
+  //
+  // Le fichier reste sur l'appareil : on le lit dans le navigateur et on l'affiche
+  // dans la salle. Rien n'est envoyé ni enregistré. Une image devient un panneau,
+  // un texte devient une fiche. Le nombre de panneaux importés est limité à six.
+  const IMPORTS_MAX = 6
+  let nbImports = 0
+  let entreeImport = null
+
+  function ouvrirImport(salle) {
+    if (!entreeImport) {
+      entreeImport = document.createElement('input')
+      entreeImport.type = 'file'
+      entreeImport.accept = 'image/*,.txt,.md'
+      entreeImport.style.display = 'none'
+      document.body.appendChild(entreeImport)
+    }
+    entreeImport.onchange = () => {
+      const f = entreeImport.files && entreeImport.files[0]
+      entreeImport.value = ''
+      if (f) importerFichier(salle, f)
+    }
+    entreeImport.click()
+  }
+
+  function importerFichier(salle, f) {
+    if (nbImports >= IMPORTS_MAX) {
+      avertir(salle, 'Six fichiers au plus. Retire-en un pour en ajouter.')
+      return
+    }
+    const decalage = nbImports * 0.35
+    nbImports++
+    if (f.type.startsWith('image/')) {
+      const url = URL.createObjectURL(f)
+      const panneau = document.createElement('a-plane')
+      panneau.setAttribute('width', '1.2')
+      panneau.setAttribute('height', '0.9')
+      panneau.setAttribute('position', `${-1.2 + decalage} 1.6 -2.6`)
+      panneau.setAttribute('material', { color: '#EAF0FA', side: 'double', transparent: true })
+      salle.appendChild(panneau)
+      // L'image est chargée à part, puis posée comme texture du panneau.
+      const img = new Image()
+      img.onload = () => {
+        const tex = new AFRAME.THREE.Texture(img)
+        tex.colorSpace = AFRAME.THREE.SRGBColorSpace
+        tex.needsUpdate = true
+        const mat = panneau.getObject3D('mesh') && panneau.getObject3D('mesh').material
+        if (mat) { mat.map = tex; mat.needsUpdate = true }
+        URL.revokeObjectURL(url)
+      }
+      img.src = url
+    } else {
+      const lecteur = new FileReader()
+      lecteur.onload = () => {
+        const texte = String(lecteur.result || '').slice(0, 600)
+        plaque(salle, { w: 1.4, h: 1.0, dessin: 'texte', position: `${-1.2 + decalage} 1.6 -2.6`, donnees: { titre: f.name, texte: texte || 'Fichier vide.' } })
+      }
+      lecteur.readAsText(f)
+    }
+  }
+
+  // Une seule note, sous le bouton Importer, pour dire pourquoi l'import n'a pas eu lieu.
+  let note = null
+  function avertir(salle, texte) {
+    if (!note) note = plaque(salle, { w: 1.6, h: 0.3, dessin: 'texte', position: '0.75 0.1 -2.1', donnees: { titre: '', texte: '' } })
+    maj(note, { texte })
+  }
+
   function construireDessin() {
     const s = nouvelleSalle('dessin')
     plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 2.85 -3.4', donnees: { titre: 'Dessiner', texte: 'Appuie sur la gâchette et trace dans l’air. Les traits restent ici jusqu’à effacement.' } })
@@ -1645,6 +1713,9 @@
     const calque = plaque(s, { w: 1.4, h: 0.24, dessin: 'bouton', donnees: { texte: 'Calque : Décor' }, position: '0.75 1.12 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.calqueSuivant(); maj(calque, { texte: 'Calque : ' + c.nom }); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
     const voir = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: '-0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: '0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
+    // Importer un fichier de l'appareil (image ou texte). Rien n'est envoyé ni sauvegardé.
+    const importer = () => ouvrirImport(s)
+    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Importer' }, position: '0.75 0.42 -2.1', rotation: '-20 0 0', clic: importer })
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.42 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
     // Les deux manettes savent tracer, et on retrouve les traits de la dernière visite.
     document.querySelectorAll('[laser-controls]').forEach((m) => m.setAttribute('trait-manette', ''))
