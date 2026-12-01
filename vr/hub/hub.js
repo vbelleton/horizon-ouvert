@@ -434,48 +434,40 @@
       plaque(g, { w: 1.3, h: 0.36, dessin: 'etiquette', donnees: p, position: '0 0.82 0.02', clic: entrer })
       s.appendChild(g)
     })
-    construireTourDeControle(s)
+    construireHall(s)
     return s
   }
 
-  // La tour de contrôle : un pupitre devant soi, trois lignes, pas plus. Ce qui mérite
-  // le regard maintenant ; chaque ligne ouvre la salle correspondante.
-  function construireTourDeControle(s) {
-    const g = document.createElement('a-entity')
-    g.setAttribute('position', '0 0.75 -2.0')
-    g.setAttribute('rotation', '-48 0 0')
-    s.appendChild(g)
-    plaque(g, { w: 2.2, h: 0.16, dessin: 'entete', position: '0 0.84 0', donnees: { texte: 'Tour de contrôle' } })
-    const lignes = [
-      { y: 0.42, etiquette: 'À lire', texte: 'Les titres du moment', salle: 'actualites' },
-      { y: 0, etiquette: 'À apprendre', texte: 'Faire le point', salle: 'apprendre' },
-      { y: -0.42, etiquette: 'À regarder', texte: 'Ta roue des 7 domaines', salle: 'domaines' },
-    ].map((l) => ({ l, el: plaque(g, { w: 2.2, h: 0.38, dessin: 'ligneTour', position: `0 ${l.y} 0`, donnees: l, clic: () => allerA(l.salle) }) }))
-    const [lire, apprendre, regarder] = lignes.map((x) => x.el)
-
-    function rafraichir() {
-      // À apprendre : le domaine à consolider en premier, sinon à découvrir.
-      const cartes = banque.domaines.length ? carteDomaines() : []
-      const a = cartes.find((c) => c.etat === 'À consolider') || cartes.find((c) => c.etat === 'À découvrir')
-      maj(apprendre, { texte: a ? `${a.nom} : ${a.etat.toLowerCase()}` : cartes.length ? 'Tout est solide pour l’instant' : 'Faire le point' })
-      // À regarder : un domaine important et peu nourri.
-      const notes = lireDomaines().notes
-      const ecart = DOMAINES.find((d) => notes[d.nom] && notes[d.nom].imp >= 4 && notes[d.nom].sat && notes[d.nom].sat <= 2)
-      const rouee = DOMAINES.some((d) => notes[d.nom] && notes[d.nom].imp && notes[d.nom].sat)
-      maj(regarder, { texte: ecart ? `${ecart.nom} : important, peu nourri` : rouee ? 'Aucun écart notable' : 'Pas encore de roue : donne tes notes' })
-    }
-    async function titres() {
-      try {
-        const res = await fetch('/api/actualites', { headers: { accept: 'application/json' } })
-        if (!res.ok) throw new Error('HTTP ' + res.status)
-        const donnees = await res.json()
-        const neufs = (donnees.rubriques || []).flatMap((r) => r.nouvelles).filter((n) => !vus[n.lien]).length
-        maj(lire, { texte: neufs ? `${Math.min(neufs, 9)} titres neufs pour toi` : 'Rien de neuf : reviens plus tard' })
-      } catch (e) {
-        maj(lire, { texte: 'Les titres du moment' })
-      }
-    }
-    s.addEventListener('entree-salle', () => { rafraichir(); titres() })
+  // Le hall : « Que mérite mon attention aujourd'hui ? » (voir hall.js). Le Hub lui
+  // passe ses outils de dessin et un instantané de ce qu'il sait, rien de plus.
+  function construireHall(s) {
+    if (!window.HALL) return
+    window.HALL.construire(s, {
+      plaque, maj, DESSINS, C, SANS, SERIF, T, paragraphe, allerA,
+      etat() {
+        const auj = new Date()
+        const q = savoirDuJour()
+        return {
+          savoir: q ? { domaine: NOMS[q.d] || '' } : null,
+          apprendre: banque.domaines.length ? carteDomaines() : [],
+          exercer: EX ? EX.COMPETENCES.map((c) => ({ nom: c.nom, etat: memEx.c[c.id] || null })) : [],
+          paliers: EX ? EX.PALIERS : 5,
+          domaines: DOMAINES,
+          notes: lireDomaines().notes,
+          jour: Math.floor(Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate()) / 86400000),
+        }
+      },
+      async titresNeufs() {
+        try {
+          const res = await fetch('/api/actualites', { headers: { accept: 'application/json' } })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          const donnees = await res.json()
+          return (donnees.rubriques || []).flatMap((r) => r.nouvelles).filter((n) => !vus[n.lien]).length
+        } catch (e) {
+          return null
+        }
+      },
+    })
   }
 
   // ---- Actualités ----------------------------------------------------------------
@@ -844,18 +836,6 @@
     ctx.fillStyle = C.cyan
     ctx.font = `500 ${H * 0.085}px ${SANS}`
     ctx.fillText(d.source + '  ·  ouvrir ▸', m, H * 0.93)
-  }
-
-  DESSINS.ligneTour = (ctx, W, H, d) => {
-    verre(ctx, 4, 4, W - 8, H - 8, H * 0.28, { accent: C.cyan })
-    const m = 26
-    ctx.textAlign = 'left'
-    ctx.fillStyle = C.or
-    ctx.font = `600 ${H * 0.17}px ${SANS}`
-    T.capitales(ctx, d.etiquette, m, H * 0.34)
-    ctx.fillStyle = C.texte
-    ctx.font = `500 ${H * 0.28}px ${SERIF}`
-    paragraphe(ctx, d.texte, m, H * 0.78, W - 2 * m, H * 0.3, 1)
   }
 
   DESSINS.departs = (ctx, W, H, d) => {
