@@ -14,13 +14,47 @@
   const COULEURS = ['#4FD1FF', '#FFD166', '#EAF0FA']
 
   // Un trait = une ligne de points, sur une géométrie de taille fixe.
-  function nouveauTrait(couleur) {
+  // Tailles du pinceau. « fin » trace une ligne fine ; les autres posent une bille
+  // à chaque point, de rayon r (en mètres).
+  const TAILLES = [{ nom: 'fin', r: 0 }, { nom: 'moyen', r: 0.006 }, { nom: 'gros', r: 0.014 }]
+  let tailleIdx = 0
+  const BILLE = new THREE.SphereGeometry(1, 8, 6)
+
+  function nouveauTrait(couleur, r) {
+    if (r > 0) {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(couleur), transparent: true, opacity: 0.95 })
+      return { ligne: new THREE.Group(), n: 0, dernier: null, r, mat }
+    }
     const geo = new THREE.BufferGeometry()
     const positions = new Float32Array(MAX_POINTS * 3)
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geo.setDrawRange(0, 0)
     const mat = new THREE.LineBasicMaterial({ color: new THREE.Color(couleur), transparent: true, opacity: 0.95 })
-    return { ligne: new THREE.Line(geo, mat), n: 0, dernier: null }
+    return { ligne: new THREE.Line(geo, mat), n: 0, dernier: null, r: 0 }
+  }
+
+  // Ajoute un point au trait : un sommet de ligne, ou une bille pour les gros pinceaux.
+  function ajouterPoint(t, p) {
+    if (t.r > 0) {
+      const bille = new THREE.Mesh(BILLE, t.mat)
+      bille.scale.setScalar(t.r)
+      bille.position.copy(p)
+      t.ligne.add(bille)
+    } else {
+      const pos = t.ligne.geometry.attributes.position
+      pos.setXYZ(t.n, p.x, p.y, p.z)
+      pos.needsUpdate = true
+      t.ligne.geometry.setDrawRange(0, t.n + 1)
+    }
+    t.n++
+    t.dernier = p
+  }
+
+  // Libère un trait (ligne, ou billes qui partagent un matériau).
+  function liberer(o) {
+    if (o.isLine) { o.geometry.dispose(); o.material.dispose(); return }
+    const premiere = o.children[0]
+    if (premiere) premiere.material.dispose()
   }
 
   // Sauvegarde : les traits et les calques restent dans ce navigateur (localStorage).
@@ -70,11 +104,16 @@
       actif,
       calques: calques.map((c) => {
         const traits = c.groupe ? c.groupe.children.map((l) => {
-          const pos = l.geometry.attributes.position
-          const n = l.geometry.drawRange.count
           const pts = []
-          for (let i = 0; i < n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
-          return { c: l.material.color.getHexString(), pts }
+          if (l.isLine) {
+            const pos = l.geometry.attributes.position
+            const n = l.geometry.drawRange.count
+            for (let i = 0; i < n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
+            return { c: l.material.color.getHexString(), r: 0, pts }
+          }
+          l.children.forEach((b) => pts.push(+b.position.x.toFixed(4), +b.position.y.toFixed(4), +b.position.z.toFixed(4)))
+          const premiere = l.children[0]
+          return { c: premiere ? premiere.material.color.getHexString() : 'ffffff', r: premiere ? +premiere.scale.x.toFixed(4) : 0, pts }
         }) : []
         return { visible: c.visible, traits }
       }),
@@ -96,7 +135,13 @@
       ;(cd.traits || []).forEach((t) => {
         const n = Math.min(Math.floor(t.pts.length / 3), MAX_POINTS)
         if (!n) return
-        const tr = nouveauTrait('#' + t.c)
+        if (t.r > 0) {
+          const tr = nouveauTrait('#' + t.c, t.r)
+          for (let k = 0; k < n; k++) ajouterPoint(tr, new THREE.Vector3(t.pts[k * 3], t.pts[k * 3 + 1], t.pts[k * 3 + 2]))
+          g.add(tr.ligne)
+          return
+        }
+        const tr = nouveauTrait('#' + t.c, 0)
         const pos = tr.ligne.geometry.attributes.position
         for (let k = 0; k < n; k++) pos.setXYZ(k, t.pts[k * 3], t.pts[k * 3 + 1], t.pts[k * 3 + 2])
         pos.needsUpdate = true
@@ -182,7 +227,7 @@
         const groupe = groupeDe(actif)
         if (!groupe) return
         this.enfonce = true
-        this.trait = nouveauTrait(window.DESSIN.couleur)
+        this.trait = nouveauTrait(window.DESSIN.couleur, TAILLES[tailleIdx].r)
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
@@ -205,12 +250,7 @@
       const racine = document.getElementById('salle-dessin').object3D
       racine.worldToLocal(p)
       if (t.dernier && t.dernier.distanceTo(p) < PAS_MIN) return
-      const pos = t.ligne.geometry.attributes.position
-      pos.setXYZ(t.n, p.x, p.y, p.z)
-      t.n++
-      pos.needsUpdate = true
-      t.ligne.geometry.setDrawRange(0, t.n)
-      t.dernier = p
+      ajouterPoint(t, p)
     },
     remove() {
       this.el.removeEventListener('triggerdown', this.onDown)
@@ -235,6 +275,11 @@
       return c
     },
     restaurer,
+    // Passe à la taille de pinceau suivante, et renvoie son nom.
+    tailleSuivante() {
+      tailleIdx = (tailleIdx + 1) % TAILLES.length
+      return TAILLES[tailleIdx].nom
+    },
     couleurSuivante() {
       const i = COULEURS.indexOf(window.DESSIN.couleur)
       window.DESSIN.couleur = COULEURS[(i + 1) % COULEURS.length]
@@ -256,7 +301,7 @@
       if (!e) return false
       if (e.t === 'trait') {
         if (e.groupe) e.groupe.remove(e.ligne)
-        e.ligne.geometry.dispose(); e.ligne.material.dispose()
+        liberer(e.ligne)
       } else {
         e.lignes.forEach((l) => e.groupe.add(l))
       }
