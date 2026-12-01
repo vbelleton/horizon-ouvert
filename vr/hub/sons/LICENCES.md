@@ -15,12 +15,12 @@ même calcul.
 
 | Fichier | Salle | Ce qu'on entend | Fabriqué par | Licence |
 | --- | --- | --- | --- | --- |
-| `vent.ogg`, `vent.mp3` | Le hall | Un vent doux en haut de la tour | `vent()` | CC0 1.0 |
-| `ruisseau.ogg`, `ruisseau.mp3` | Les 7 domaines | Un ruisseau dans un jardin | `ruisseau()` | CC0 1.0 |
+| `vent.ogg`, `vent.mp3` | Le hall, Patrimoine | Un vent doux en haut de la tour | `vent()` | CC0 1.0 |
+| `ruisseau.ogg`, `ruisseau.mp3` | Les 7 domaines, Dessiner | Un ruisseau dans un jardin | `ruisseau()` | CC0 1.0 |
 | `nuit.ogg`, `nuit.mp3` | Observatoire | Une nuit dehors, des grillons au loin | `nuit()` | CC0 1.0 |
 | `matin.ogg`, `matin.mp3` | Actualités | Un matin calme, quelques oiseaux | `matin()` | CC0 1.0 |
-| `feu.ogg`, `feu.mp3` | Apprendre | Un feu de cheminée | `feu()` | CC0 1.0 |
-| `piece.ogg`, `piece.mp3` | Une classe | Une pièce calme, une fenêtre sur la cour | `piece()` | CC0 1.0 |
+| `feu.ogg`, `feu.mp3` | Apprendre, Suivi Udemy | Un feu de cheminée | `feu()` | CC0 1.0 |
+| `piece.ogg`, `piece.mp3` | Une classe, Entraînement | Une pièce calme, une fenêtre sur la cour | `piece()` | CC0 1.0 |
 | `gare.ogg`, `gare.mp3` | Une gare | Un grand hall, un train au loin | `gare()` | CC0 1.0 |
 | `pluie.ogg`, `pluie.mp3` | S'exercer | Une pluie fine sur la fenêtre | `pluie()` | CC0 1.0 |
 | `vagues.ogg`, `vagues.mp3` | Le Cap | La mer, des vagues | `vagues()` | CC0 1.0 |

@@ -25,6 +25,10 @@
     gare: 'gare',
     exercer: 'pluie',
     cap: 'vagues',
+    entrainement: 'piece',
+    patrimoine: 'vent',
+    udemy: 'feu',
+    dessin: 'ruisseau',
     silence: null,
   }
   // Volume de chaque son (0 à 1), à l'oreille : plus bas là où l'on lit ou calcule.
@@ -126,8 +130,12 @@
   })
 
   // Sur ordinateur, M coupe ou remet le son.
+  // Pas quand on tape du texte (le mot de l'atelier de police, par exemple).
   window.addEventListener('keydown', (ev) => {
-    if ((ev.key === 'm' || ev.key === 'M') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) basculer()
+    const cible = ev.target
+    const saisie = cible && (cible.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(cible.tagName))
+    if (saisie || ev.ctrlKey || ev.metaKey || ev.altKey) return
+    if (ev.key === 'm' || ev.key === 'M') basculer()
   })
 
   function basculer() {
