@@ -74,14 +74,15 @@
 
   // ---- Le pupitre ------------------------------------------------------------------
   //
-  // o = { plaque, maj, DESSINS, C, SANS, SERIF, rect, paragraphe, allerA, etat(), titresNeufs() }
+  // o = { plaque, maj, DESSINS, C, SANS, SERIF, T, paragraphe, allerA, etat(), titresNeufs() }
+  // T = le thème (theme.js) : verre dépoli, capitales. Cyan = ce qui se touche, or = ce qui compte.
 
   function construire(salle, o) {
-    const { plaque, maj, DESSINS, C, SANS, SERIF, rect, paragraphe } = o
+    const { plaque, maj, DESSINS, C, SANS, SERIF, T, paragraphe } = o
 
     // Un verre dépoli sous les quatre colonnes : le calme d'une seule surface.
     DESSINS.hallFond = (ctx, W, H) => {
-      rect(ctx, 2, 2, W - 4, H - 4, 40, 'rgba(10,14,24,0.72)', null)
+      T.verre(ctx, 2, 2, W - 4, H - 4, 40, { leger: true })
     }
 
     DESSINS.hallTitre = (ctx, W, H) => {
@@ -95,7 +96,7 @@
       ctx.textAlign = 'left'
       ctx.fillStyle = C.or
       ctx.font = `600 ${H * 0.46}px ${SANS}`
-      ctx.fillText(`${d.signe}  ${d.nom.toUpperCase()}`, 10, H * 0.6)
+      T.capitales(ctx, `${d.signe}  ${d.nom}`, 10, H * 0.6)
       ctx.fillRect(10, H * 0.84, W - 20, 2)
     }
 
@@ -108,7 +109,7 @@
         paragraphe(ctx, d.vide, m, H * 0.3, W - 2 * m, H * 0.16, 3)
         return
       }
-      rect(ctx, 4, 4, W - 8, H - 8, H * 0.12, 'rgba(14,18,26,0.92)', C.or)
+      T.verre(ctx, 4, 4, W - 8, H - 8, H * 0.14, { accent: C.cyan })
       // Un nom long rétrécit un peu, puis passe sur deux lignes ; jamais coupé.
       ctx.fillStyle = C.texte
       const largeurTitre = W - 2 * m - 24
@@ -119,7 +120,7 @@
       ctx.fillStyle = C.doux
       ctx.font = `${H * 0.11}px ${SANS}`
       paragraphe(ctx, d.detail, m, y + H * 0.06, W - 2 * m, H * 0.14, y > H * 0.45 ? 2 : 3)
-      ctx.fillStyle = C.or
+      ctx.fillStyle = C.cyan
       ctx.textAlign = 'right'
       ctx.font = `600 ${H * 0.13}px ${SANS}`
       ctx.fillText('▸', W - m, H * 0.26)
