@@ -157,6 +157,14 @@
     },
   })
 
+  // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
+  const HISTORIQUE_MAX = 30
+  const annulations = []
+  function noter(entree) {
+    annulations.push(entree)
+    if (annulations.length > HISTORIQUE_MAX) annulations.shift()
+  }
+
   AFRAME.registerComponent('trait-manette', {
     init() {
       this.trait = null
@@ -178,7 +186,10 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
-        if (this.trait) sauver()
+        if (this.trait) {
+          noter({ t: 'trait', groupe: this.trait.ligne.parent, ligne: this.trait.ligne })
+          sauver()
+        }
         this.enfonce = false
         this.trait = null
       }
@@ -233,8 +244,24 @@
     effacer() {
       const c = calques[actif]
       if (!c.groupe) return
-      c.groupe.children.slice().forEach((l) => { c.groupe.remove(l); l.geometry.dispose(); l.material.dispose() })
+      const lignes = c.groupe.children.slice()
+      if (!lignes.length) return
+      noter({ t: 'effacer', groupe: c.groupe, lignes })
+      lignes.forEach((l) => c.groupe.remove(l))
       sauver()
+    },
+    // Annule la dernière action : un trait disparaît, ou un effacement est rendu.
+    annuler() {
+      const e = annulations.pop()
+      if (!e) return false
+      if (e.t === 'trait') {
+        if (e.groupe) e.groupe.remove(e.ligne)
+        e.ligne.geometry.dispose(); e.ligne.material.dispose()
+      } else {
+        e.lignes.forEach((l) => e.groupe.add(l))
+      }
+      sauver()
+      return true
     },
   }
 })()
