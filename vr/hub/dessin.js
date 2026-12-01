@@ -248,6 +248,29 @@
     })
   }
 
+  // Champ de saisie du mot : sur ordinateur seulement.
+  function ouvrirChamp() {
+    if (!champMot) {
+      champMot = document.createElement('input')
+      champMot.type = 'text'
+      champMot.placeholder = 'Mot à écrire'
+      champMot.maxLength = 24
+      champMot.value = motCourant === 'HORIZON' ? '' : motCourant
+      Object.assign(champMot.style, {
+        position: 'fixed', left: '12px', top: '12px', zIndex: '10', width: '240px',
+        font: '18px Inter, system-ui, sans-serif', padding: '8px 12px', borderRadius: '10px',
+        background: 'rgba(18,26,50,0.92)', color: '#EAF0FA', border: '1px solid rgba(79,209,255,0.6)',
+      })
+      champMot.addEventListener('input', () => {
+        window.DESSIN.fixerMot(champMot.value)
+        if (!apercuVisible) window.DESSIN.apercu()
+      })
+      document.body.appendChild(champMot)
+    }
+    champMot.style.display = 'block'
+    champMot.focus()
+  }
+
   // Remet les traits sauvegardés dans la salle (au chargement de la salle de dessin).
   function restaurer() {
     lirePolice()
@@ -438,26 +461,17 @@
     },
     // Ouvre le champ de saisie du mot (un champ au-dessus de la page, sur ordinateur).
     saisirMot() {
-      if (!champMot) {
-        champMot = document.createElement('input')
-        champMot.type = 'text'
-        champMot.placeholder = 'Mot à écrire'
-        champMot.maxLength = 24
-        champMot.value = motCourant === 'HORIZON' ? '' : motCourant
-        Object.assign(champMot.style, {
-          position: 'fixed', left: '12px', top: '12px', zIndex: '10', width: '240px',
-          font: '18px Inter, system-ui, sans-serif', padding: '8px 12px', borderRadius: '10px',
-          background: 'rgba(18,26,50,0.92)', color: '#EAF0FA', border: '1px solid rgba(79,209,255,0.6)',
-        })
-        champMot.addEventListener('input', () => {
-          window.DESSIN.fixerMot(champMot.value)
-          if (!apercuVisible) window.DESSIN.apercu()
-        })
-        document.body.appendChild(champMot)
+      // En session VR (casque), pas de champ au clavier : on le dit, sans toucher au focus.
+      const scene = document.querySelector('a-scene')
+      const casque = !!(scene && scene.is && scene.is('vr-mode'))
+      if (casque) return 'casque'
+      try {
+        ouvrirChamp()
+      } catch (e) {
+        console.warn('[hub] saisie du mot impossible', e)
+        return 'erreur'
       }
-      champMot.style.display = 'block'
-      champMot.focus()
-      return motCourant
+      return 'ordinateur'
     },
     // Cycle : arrêt -> A -> B -> ... -> Z -> arrêt. Renvoie le libellé à afficher.
     policeSuivante() {
