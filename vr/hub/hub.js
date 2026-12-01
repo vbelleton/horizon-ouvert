@@ -394,6 +394,7 @@
     { id: 'entrainement', nom: 'Entraînement', sous: 'Répéter une situation', signe: '◈', actif: true, teinte: C.or },
     { id: 'patrimoine', nom: 'Patrimoine', sous: 'Voir ce que tu possèdes', signe: '◇', actif: true, teinte: C.cyan },
     { id: 'udemy', nom: 'Suivi Udemy', sous: 'Leçons suivies', signe: '▤', actif: true, teinte: C.or },
+    { id: 'dessin', nom: 'Dessiner', sous: 'Tracer dans l’air', signe: '✐', actif: true, teinte: C.cyan },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
@@ -1632,6 +1633,22 @@
     return s
   }
 
+  // ---- Salle de dessin -------------------------------------------------------------
+  //
+  // On trace avec la gâchette de la manette (dessin.js). Deux boutons : changer de
+  // couleur, effacer. Rien n'est enregistré : les traits disparaissent à la fermeture.
+
+  function construireDessin() {
+    const s = nouvelleSalle('dessin')
+    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 2.85 -3.4', donnees: { titre: 'Dessiner', texte: 'Appuie sur la gâchette et trace dans l’air. Les traits restent ici jusqu’à effacement.' } })
+    const couleur = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: '-0.75 0.95 -2.1', rotation: '-20 0 0', clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
+    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer' }, position: '0.75 0.95 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    // Les deux manettes savent tracer.
+    document.querySelectorAll('[laser-controls]').forEach((m) => m.setAttribute('trait-manette', ''))
+    return s
+  }
+
   // ---- Salle test ------------------------------------------------------------------
 
   // ---- Silence -------------------------------------------------------------------
@@ -2026,6 +2043,7 @@
     construireEntrainement()
     construirePatrimoine()
     construireUdemy()
+    construireDessin()
     construireClasse()
     construireGare()
     construireObservatoire()
