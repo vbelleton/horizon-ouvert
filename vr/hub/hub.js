@@ -1719,6 +1719,8 @@
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: '0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Annuler' }, position: '-0.75 0.42 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.annuler() })
     const pinceau = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: '-0.75 0.12 -2.1', rotation: '-20 0 0', clic: () => maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }) })
+    // Atelier de police : arrêt, puis A, B, … Z. Dessine une lettre avec la manette.
+    const police = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police : arrêt' }, position: '0.75 0.12 -2.1', rotation: '-20 0 0', clic: () => maj(police, { texte: window.DESSIN.policeSuivante() }) })
     // Importer un fichier de l'appareil (image ou texte). Rien n'est envoyé ni sauvegardé.
     const importer = () => ouvrirImport(s)
     plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Importer' }, position: '0.75 0.42 -2.1', rotation: '-20 0 0', clic: importer })

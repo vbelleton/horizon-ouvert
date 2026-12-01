@@ -122,8 +122,63 @@
 
   function sauver() { ecrire(photo()) }
 
+  // ---- Atelier de police ------------------------------------------------------------
+  // Chaque lettre a son tracé, dessiné avec la manette. Les tracés sont enregistrés
+  // dans ce navigateur (clé à part, on ne touche pas aux calques).
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const POLICE_CLE = 'horizon-ouvert.police.v1'
+  const COULEUR_POLICE = '#EAF0FA'
+  let policeOn = false
+  let lettreIdx = 0
+  let policeLisible = true
+  let glyphes = {}
+  let groupePolice = null
+
+  function lirePolice() {
+    try {
+      const brut = localStorage.getItem(POLICE_CLE)
+      if (!brut) return
+      const d = JSON.parse(brut)
+      glyphes = (d && d.glyphes) || {}
+    } catch (e) {
+      policeLisible = false
+      console.warn('[hub] police illisible, elle ne sera pas modifiée', e)
+    }
+  }
+  function sauverPolice() {
+    if (!policeLisible) return
+    try { localStorage.setItem(POLICE_CLE, JSON.stringify({ v: 1, glyphes })) } catch (e) { /* stockage indisponible */ }
+  }
+  function groupePoliceGet() {
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return null
+    if (!groupePolice) {
+      groupePolice = new THREE.Group()
+      groupePolice.name = 'police'
+      racine.object3D.add(groupePolice)
+    }
+    return groupePolice
+  }
+  // Affiche le tracé de la lettre courante, et rien d'autre.
+  function montrerLettre() {
+    const g = groupePoliceGet()
+    if (!g) return
+    g.children.slice().forEach((l) => { g.remove(l); liberer(l) })
+    g.visible = policeOn
+    if (!policeOn) return
+    const traits = glyphes[ALPHABET[lettreIdx]] || []
+    traits.forEach((pts) => {
+      const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
+      if (!n) return
+      const tr = nouveauTrait(COULEUR_POLICE, 0)
+      for (let k = 0; k < n; k++) ajouterPoint(tr, new THREE.Vector3(pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]))
+      g.add(tr.ligne)
+    })
+  }
+
   // Remet les traits sauvegardés dans la salle (au chargement de la salle de dessin).
   function restaurer() {
+    lirePolice()
     const d = lire()
     if (!d) return
     actif = Math.min(Math.max(+d.actif || 0, 0), calques.length - 1)
@@ -222,6 +277,15 @@
         const r = this.el.components.raycaster
         const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e.classList.contains('cliquable')))
         if (vise) return
+        if (policeOn) {
+          const g = groupePoliceGet()
+          if (!g) return
+          this.enfonce = true
+          this.trait = nouveauTrait(COULEUR_POLICE, 0)
+          this.trait.lettre = ALPHABET[lettreIdx]
+          g.add(this.trait.ligne)
+          return
+        }
         const calque = calques[actif]
         if (!calque.visible) return // calque caché : on ne dessine pas dedans
         const groupe = groupeDe(actif)
@@ -231,7 +295,17 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
-        if (this.trait) {
+        if (this.trait && this.trait.lettre) {
+          // Tracé de police : on le range dans la lettre, sans l'annuler.
+          const pos = this.trait.ligne.geometry.attributes.position
+          const pts = []
+          for (let i = 0; i < this.trait.n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
+          if (pts.length) {
+            const l = this.trait.lettre
+            glyphes[l] = (glyphes[l] || []).concat([pts])
+            sauverPolice()
+          }
+        } else if (this.trait) {
           noter({ t: 'trait', groupe: this.trait.ligne.parent, ligne: this.trait.ligne })
           sauver()
         }
@@ -275,6 +349,14 @@
       return c
     },
     restaurer,
+    // Cycle : arrêt -> A -> B -> ... -> Z -> arrêt. Renvoie le libellé à afficher.
+    policeSuivante() {
+      if (!policeOn) { policeOn = true; lettreIdx = 0 }
+      else if (lettreIdx < ALPHABET.length - 1) lettreIdx++
+      else policeOn = false
+      montrerLettre()
+      return policeOn ? 'Police : ' + ALPHABET[lettreIdx] : 'Police : arrêt'
+    },
     // Passe à la taille de pinceau suivante, et renvoie son nom.
     tailleSuivante() {
       tailleIdx = (tailleIdx + 1) % TAILLES.length
@@ -287,6 +369,12 @@
     },
     // Efface les traits du calque actif seulement.
     effacer() {
+      if (policeOn) {
+        delete glyphes[ALPHABET[lettreIdx]]
+        sauverPolice()
+        montrerLettre()
+        return
+      }
       const c = calques[actif]
       if (!c.groupe) return
       const lignes = c.groupe.children.slice()
