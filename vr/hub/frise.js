@@ -411,7 +411,13 @@
     const CLE_DONNEES = 'horizon-ouvert.frise.donnees.v1'
     const TRENTE_JOURS = 30 * 24 * 3600 * 1000
 
-    H.ciels.frise = () => H.ciel([[0, '#1f2638'], [0.34, '#5f6a86'], [0.48, '#e6d4b4'], [0.51, '#6a5f58'], [1, '#1d1b1f']])
+    // Le thème du Hub (theme.js) : verre dépoli, cyan pour ce qui se touche, or pour ce qui compte.
+    const T = racine.HUB_THEME || {}
+    const verre = T.verre || ((ctx, x, y, w, h, r) => rect(ctx, x, y, w, h, r, 'rgba(14,20,40,0.9)', null))
+    const alpha = T.alpha || ((hex, a) => hex)
+    const JUSTE = C.juste || C.sauge
+    const CLAIR = C.clair || '#e4e7ec'
+    H.ciels.frise = () => H.ciel((T.CIELS && T.CIELS.apprendre) || [[0, '#0B1020'], [1, '#04060D']])
 
     // Historique : ce qui a été su ou raté, par événement. Jamais écrasé s'il est illisible.
     let memoire = { h: {}, palier: null }
@@ -441,14 +447,14 @@
     // ---- Dessins
 
     DESSINS.friseBande = (ctx, W, H2, d) => {
-      rect(ctx, 4, 4, W - 8, H2 - 8, 26, 'rgba(16,21,31,0.82)', null)
+      verre(ctx, 4, 4, W - 8, H2 - 8, 26, {})
       const m = 60
       const L = W - 2 * m
       const y = H2 * 0.5
       const n = PERIODES.length
       PERIODES.forEach((p, i) => {
         const x = m + (L * i) / n
-        rect(ctx, x + 3, y - H2 * 0.06, L / n - 6, H2 * 0.12, H2 * 0.06, i % 2 ? 'rgba(232,184,109,0.30)' : 'rgba(232,184,109,0.18)', null)
+        rect(ctx, x + 3, y - H2 * 0.06, L / n - 6, H2 * 0.12, H2 * 0.06, alpha(C.or, i % 2 ? 0.3 : 0.18), null)
         ctx.textAlign = 'center'
         ctx.fillStyle = C.doux
         ctx.font = `600 ${H2 * 0.085}px ${SANS}`
@@ -468,7 +474,7 @@
         ctx.beginPath()
         ctx.arc(x, y, H2 * 0.05, 0, Math.PI * 2)
         ctx.fill()
-        ctx.strokeStyle = 'rgba(232,184,109,0.6)'
+        ctx.strokeStyle = alpha(C.or, 0.6)
         ctx.lineWidth = 3
         ctx.beginPath()
         ctx.moveTo(x, y + (haut ? -H2 * 0.06 : H2 * 0.06))
@@ -489,7 +495,7 @@
     }
 
     DESSINS.friseQuestion = (ctx, W, H2, d) => {
-      rect(ctx, 4, 4, W - 8, H2 - 8, 28, 'rgba(16,21,31,0.94)', C.or)
+      verre(ctx, 4, 4, W - 8, H2 - 8, 32, { dense: true })
       const m = 50
       ctx.textAlign = 'left'
       ctx.fillStyle = C.or
@@ -501,19 +507,19 @@
       if (d.lignes) {
         ctx.font = `${H2 * 0.066}px ${SANS}`
         for (const l of d.lignes) {
-          ctx.fillStyle = l.ton === 'juste' ? C.sauge : '#e4e7ec'
+          ctx.fillStyle = l.ton === 'juste' ? JUSTE : C.texte
           y = paragraphe(ctx, l.texte, m, y + H2 * 0.02, W - 2 * m, H2 * 0.08, 2)
         }
       }
       if (d.texte) {
-        ctx.fillStyle = d.ton === 'juste' ? C.sauge : '#c9ced8'
+        ctx.fillStyle = d.ton === 'juste' ? JUSTE : CLAIR
         ctx.font = `${d.lignes ? 'italic ' : ''}${H2 * 0.062}px ${SERIF}`
         paragraphe(ctx, d.texte, m, y + H2 * 0.03, W - 2 * m, H2 * 0.08, d.lignes ? 3 : 6)
       }
     }
 
     DESSINS.friseCarte = (ctx, W, H2, d) => {
-      rect(ctx, 4, 4, W - 8, H2 - 8, 26, 'rgba(16,21,31,0.88)', null)
+      verre(ctx, 4, 4, W - 8, H2 - 8, 30, {})
       const m = 36
       ctx.textAlign = 'left'
       ctx.fillStyle = C.or
