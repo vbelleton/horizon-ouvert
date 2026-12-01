@@ -115,6 +115,8 @@
     cap: horizon('#FFD166', 0.75),
     test: horizon('#4FD1FF', 0.4),
     entrainement: horizon('#FFD166', 0.4),
+    patrimoine: horizon('#4FD1FF', 0.35),
+    udemy: horizon('#FFD166', 0.35),
   }
   // Les fonds peints sont posés sur un ciel bleu nuit : on mélange les couleurs
   // translucides avec #0B1020 pour que le dégradé reste opaque.

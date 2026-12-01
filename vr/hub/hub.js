@@ -392,6 +392,8 @@
     { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: C.cyan },
     { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: C.cyan },
     { id: 'entrainement', nom: 'Entraînement', sous: 'Répéter une situation', signe: '◈', actif: true, teinte: C.or },
+    { id: 'patrimoine', nom: 'Patrimoine', sous: 'Voir ce que tu possèdes', signe: '◇', actif: true, teinte: C.cyan },
+    { id: 'udemy', nom: 'Suivi Udemy', sous: 'Leçons suivies', signe: '▤', actif: true, teinte: C.or },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
@@ -414,7 +416,7 @@
     titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
     // Les portails en arc devant soi, les deux actifs au centre.
-    const ecart = 17
+    const ecart = 13
     PORTAILS.forEach((p, i) => {
       const angle = (i - (PORTAILS.length - 1) / 2) * ecart
       const { position, rotation } = surCercle(angle, 4.4, 0)
@@ -1546,6 +1548,90 @@
     return s
   }
 
+  // ---- Patrimoine ------------------------------------------------------------------
+  //
+  // Une image de ce que tu possèdes, sans chiffre inventé. Tant que les données ne
+  // sont pas reliées à cette salle (window.PATRIMOINE absent), on dit « non disponible ».
+
+  DESSINS.patrimoine = (ctx, W, H, d) => {
+    verre(ctx, 4, 4, W - 8, H - 8, 32, { dense: true })
+    const m = 40
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.cyan
+    ctx.font = `600 ${H * 0.06}px ${SANS}`
+    T.capitales(ctx, 'Patrimoine', m, H * 0.1)
+    const cx = W / 2
+    const cy = H * 0.45
+    const r = H * 0.22
+    if (!d.disponible) {
+      // Un cercle pointillé, vide : la place est là, les chiffres non.
+      ctx.setLineDash([12, 12]); ctx.strokeStyle = C.eteint; ctx.lineWidth = 3
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = C.doux
+      ctx.textAlign = 'center'
+      ctx.font = `500 ${H * 0.075}px ${SANS}`
+      ctx.fillText('Non disponible', cx, H * 0.82)
+      ctx.font = `${H * 0.05}px ${SANS}`
+      ctx.fillStyle = C.eteint
+      ctx.fillText('Les données ne sont pas encore reliées à cette salle.', cx, H * 0.9)
+    }
+  }
+
+  function construirePatrimoine() {
+    const s = nouvelleSalle('patrimoine')
+    plaque(s, { w: 2.2, h: 1.7, dessin: 'patrimoine', donnees: { disponible: !!window.PATRIMOINE }, position: '0 2.0 -3.0' })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    return s
+  }
+
+  // ---- Suivi Udemy ---------------------------------------------------------------
+  //
+  // Chaque cours, avec sa progression (leçons suivies sur leçons totales). Tant que
+  // les données ne sont pas reliées à cette salle (window.UDEMY absent), on dit « non disponible ».
+
+  DESSINS.udemy = (ctx, W, H, d) => {
+    verre(ctx, 4, 4, W - 8, H - 8, 32, { dense: true })
+    const m = 44
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.06}px ${SANS}`
+    T.capitales(ctx, 'Suivi Udemy', m, H * 0.1)
+    if (!d.cours) {
+      ctx.fillStyle = C.doux
+      ctx.font = `500 ${H * 0.085}px ${SANS}`
+      ctx.fillText('Non disponible', m, H * 0.4)
+      ctx.font = `${H * 0.05}px ${SANS}`
+      ctx.fillStyle = C.eteint
+      ctx.fillText('Les leçons ne sont pas encore reliées à cette salle.', m, H * 0.5)
+      return
+    }
+    const lignes = d.cours.slice(0, 5)
+    lignes.forEach((c, i) => {
+      const y = H * 0.24 + i * H * 0.145
+      ctx.fillStyle = C.texte
+      ctx.font = `500 ${H * 0.058}px ${SANS}`
+      ctx.fillText(c.nom, m, y)
+      const barre = W - 2 * m
+      ctx.fillStyle = 'rgba(234,240,250,0.12)'
+      ctx.fillRect(m, y + H * 0.03, barre, H * 0.02)
+      const part = c.total ? Math.min(c.suivies / c.total, 1) : 0
+      ctx.fillStyle = C.cyan
+      ctx.fillRect(m, y + H * 0.03, barre * part, H * 0.02)
+      ctx.fillStyle = C.doux
+      ctx.font = `${H * 0.045}px ${SANS}`
+      ctx.fillText(`${c.suivies} leçon${c.suivies > 1 ? 's' : ''} sur ${c.total || '?'}`, m, y + H * 0.1)
+    })
+  }
+
+  function construireUdemy() {
+    const s = nouvelleSalle('udemy')
+    const cours = window.UDEMY && window.UDEMY.cours
+    plaque(s, { w: 2.4, h: 1.8, dessin: 'udemy', donnees: { cours: cours || null }, position: '0 2.0 -3.0' })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    return s
+  }
+
   // ---- Salle test ------------------------------------------------------------------
 
   // ---- Silence -------------------------------------------------------------------
@@ -1938,6 +2024,8 @@
     construireApprendre()
     construireExercer()
     construireEntrainement()
+    construirePatrimoine()
+    construireUdemy()
     construireClasse()
     construireGare()
     construireObservatoire()
