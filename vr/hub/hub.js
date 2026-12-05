@@ -1716,6 +1716,7 @@
     // La toile 2D au centre : rien devant elle. La palette est à droite.
     window.DESSIN.toile(s)
     window.DESSIN.palette(s)
+    window.DESSIN.planche(s)
 
     // Colonne de gauche : les outils de la toile.
     const G = (y) => `-1.9 ${y} -2.4`
