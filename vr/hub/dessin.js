@@ -359,7 +359,10 @@
   const TOILE_W = 1600
   const TOILE_H = 1000
   const TOILE_CLE = 'horizon-ouvert.toile.v1'
-  const TOILE_FOND = '#131B33'
+  const FONDS = { sombre: '#131B33', papier: '#F3EFE6' }
+  const FOND_CLE = 'horizon-ouvert.toile.fond.v1'
+  let fondToile = 'sombre'
+  let modeAirOn = false
   const PINCEAUX_PX = [3, 10, 24]
   let toileEl = null
   let toileCanvas = null
@@ -374,7 +377,8 @@
     toileCanvas.width = TOILE_W
     toileCanvas.height = TOILE_H
     toileCtx = toileCanvas.getContext('2d')
-    toileCtx.fillStyle = TOILE_FOND
+    try { if (localStorage.getItem(FOND_CLE) === 'papier') fondToile = 'papier' } catch (e) { /* stockage indisponible */ }
+    toileCtx.fillStyle = FONDS[fondToile]
     toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
     try {
       const brut = localStorage.getItem(TOILE_CLE)
@@ -397,9 +401,10 @@
   // Le point visé sur la toile, en pixels de la toile (ou null).
   function visee(el) {
     const r = el.components && el.components.raycaster
-    if (!r || !r.intersections || !toileEl) return null
-    const i = r.intersections.find((x) => x.object && x.object.el === toileEl && x.uv)
-    if (!i) return null
+    if (!r || !r.intersections || !r.intersections.length || !toileEl) return null
+    // Le plus proche d'abord : un bouton devant la toile la masque, on ne dessine pas à travers.
+    const i = r.intersections[0]
+    if (!i.object || i.object.el !== toileEl || !i.uv) return null
     return { x: i.uv.x * TOILE_W, y: (1 - i.uv.y) * TOILE_H, point: i.point }
   }
 
@@ -423,40 +428,51 @@
     return c
   }
 
-  function montrerCurseur(point, px) {
+  // La pointe : une bague de la couleur et de la taille de l'outil, visible dès qu'on
+  // vise la toile (avant même d'appuyer). Chaque main dit ce qu'elle vise.
+  const pointes = new Map()
+  function pointe(main, point, px) {
     if (!curseur) return
+    pointes.set(main, point ? { point, px } : null)
+    let actif = null
+    pointes.forEach((v) => { if (v) actif = v })
+    if (!actif) { curseur.visible = false; return }
     const racine = document.getElementById('salle-dessin')
     if (!racine) return
-    const local = point.clone()
+    const local = actif.point.clone()
     racine.object3D.worldToLocal(local)
     curseur.position.set(local.x, local.y, local.z + 0.02)
-    const rayon = (px / 2) * (2.2 / TOILE_W)
-    curseur.scale.setScalar(rayon)
+    // Au moins 1,4 cm de rayon, sinon la pointe disparaît à cette distance.
+    curseur.scale.setScalar(Math.max((actif.px / 2) * (2.4 / TOILE_W), 0.014))
     curseur.material.color.set(couleurToile)
     curseur.visible = true
   }
-  function cacherCurseur() { if (curseur) curseur.visible = false }
 
   // La palette : toute la teinte, avec clair et foncé. Un clic prend la couleur visée.
   let palettePixels = null
   function palette(salle) {
     const c = document.createElement('canvas')
-    c.width = 512; c.height = 256
+    c.width = 512; c.height = 288
     const g = c.getContext('2d')
+    // 256 px de teintes (clair en haut, foncé en bas), puis 32 px de gris du blanc au noir.
     const teintes = g.createLinearGradient(0, 0, c.width, 0)
     for (let i = 0; i <= 6; i++) teintes.addColorStop(i / 6, `hsl(${i * 60}, 100%, 50%)`)
-    g.fillStyle = teintes; g.fillRect(0, 0, c.width, c.height)
-    const clair = g.createLinearGradient(0, 0, 0, c.height)
+    g.fillStyle = teintes; g.fillRect(0, 0, c.width, 256)
+    const clair = g.createLinearGradient(0, 0, 0, 256)
     clair.addColorStop(0, 'rgba(255,255,255,1)'); clair.addColorStop(0.5, 'rgba(255,255,255,0)')
     clair.addColorStop(0.5, 'rgba(0,0,0,0)'); clair.addColorStop(1, 'rgba(0,0,0,1)')
-    g.fillStyle = clair; g.fillRect(0, 0, c.width, c.height)
+    g.fillStyle = clair; g.fillRect(0, 0, c.width, 256)
+    const gris = g.createLinearGradient(0, 0, c.width, 0)
+    gris.addColorStop(0, '#ffffff'); gris.addColorStop(1, '#000000')
+    g.fillStyle = gris; g.fillRect(0, 256, c.width, 32)
     palettePixels = g
     const el = document.createElement('a-plane')
     el.setAttribute('class', 'cliquable')
-    el.setAttribute('width', '0.6')
-    el.setAttribute('height', '0.3')
-    el.setAttribute('position', '1.7 1.45 -2.7')
-    el.setAttribute('material', { color: '#FFFFFF', side: 'double' })
+    el.setAttribute('width', '0.9')
+    el.setAttribute('height', '0.506')
+    el.setAttribute('position', '1.9 2.25 -2.4')
+    el.setAttribute('rotation', '0 -30 0')
+    el.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
     salle.appendChild(el)
     el.addEventListener('loaded', () => {
       const mat = el.getObject3D('mesh') && el.getObject3D('mesh').material
@@ -466,14 +482,27 @@
       mat.map = tex; mat.needsUpdate = true
     })
     el.palette = true
+    // Un aperçu de la couleur choisie, sous la palette.
+    pastille = document.createElement('a-plane')
+    pastille.setAttribute('width', '0.9')
+    pastille.setAttribute('height', '0.1')
+    pastille.setAttribute('position', '1.9 1.9 -2.4')
+    pastille.setAttribute('rotation', '0 -30 0')
+    pastille.setAttribute('material', { shader: 'flat', color: couleurToile, side: 'double' })
+    salle.appendChild(pastille)
     return el
+  }
+  let pastille = null
+  function choisirCouleur(c) {
+    couleurToile = c
+    if (pastille) pastille.setAttribute('material', 'color', c)
   }
 
   // Couleur visée sur la palette, en hexadécimal.
   function couleurPalette(uv) {
     if (!palettePixels) return null
     const x = Math.min(511, Math.max(0, Math.floor(uv.x * 512)))
-    const y = Math.min(255, Math.max(0, Math.floor((1 - uv.y) * 256)))
+    const y = Math.min(287, Math.max(0, Math.floor((1 - uv.y) * 288)))
     const [r, g, b] = palettePixels.getImageData(x, y, 1, 1).data
     return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
   }
@@ -483,11 +512,18 @@
     creerToileCanvas()
     toileEl = document.createElement('a-plane')
     toileEl.setAttribute('class', 'cliquable')
-    toileEl.setAttribute('width', '2.2')
-    toileEl.setAttribute('height', '1.375')
-    toileEl.setAttribute('position', '0 1.55 -3.0')
-    toileEl.setAttribute('material', { color: '#FFFFFF', side: 'double' })
+    toileEl.setAttribute('width', '2.4')
+    toileEl.setAttribute('height', '1.5')
+    toileEl.setAttribute('position', '0 1.65 -2.6')
+    toileEl.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
     salle.appendChild(toileEl)
+    // Un cadre fin derrière la toile, pour qu'on voie où elle commence.
+    const cadre = document.createElement('a-plane')
+    cadre.setAttribute('width', '2.46')
+    cadre.setAttribute('height', '1.56')
+    cadre.setAttribute('position', '0 1.65 -2.612')
+    cadre.setAttribute('material', { shader: 'flat', color: '#56607A', side: 'double' })
+    salle.appendChild(cadre)
     toileEl.addEventListener('loaded', () => {
       const mat = toileEl.getObject3D('mesh') && toileEl.getObject3D('mesh').material
       if (!mat) return
@@ -497,7 +533,7 @@
     })
     // Curseur : une bague de la couleur et de la taille de la pointe.
     const racine = salle.object3D
-    curseur = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32), new THREE.MeshBasicMaterial({ color: couleurToile, transparent: true, opacity: 0.9, depthTest: false }))
+    curseur = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 32), new THREE.MeshBasicMaterial({ color: couleurToile, transparent: true, opacity: 0.9, depthTest: false }))
     curseur.visible = false
     racine.add(curseur)
     return toileEl
@@ -521,10 +557,13 @@
         if (this.el.__panneaux && this.el.__panneaux.size) return
         // Palette : un clic prend la couleur visée.
         const r0 = this.el.components.raycaster
-        const surPalette = r0 && r0.intersections && r0.intersections.find((x) => x.object && x.object.el && x.object.el.palette && x.uv)
-        if (surPalette) { const c = couleurPalette(surPalette.uv); if (c) couleurToile = c; return }
+        const premier = r0 && r0.intersections && r0.intersections[0]
+        const surPalette = premier && premier.object && premier.object.el && premier.object.el.palette && premier.uv ? premier : null
+        if (surPalette) { const c = couleurPalette(surPalette.uv); if (c) choisirCouleur(c); return }
         // Toile : on dessine sur la surface.
-        const v0 = visee(this.el)
+        // (Ni en mode Police, où le trait est une lettre, ni avec « Air : oui », où l'on
+        // dessine dans l'air partout : la toile est alors inactive.)
+        const v0 = policeOn || modeAirOn ? null : visee(this.el)
         if (v0 && toileCtx) {
           noter({ t: 'toile', snap: copieToile() })
           this.surToile = { dernier: null }
@@ -534,7 +573,7 @@
         }
         // Un bouton visé a la priorité : on ne commence pas de trait sur lui.
         const r = this.el.components.raycaster
-        const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e.classList.contains('cliquable')))
+        const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e !== toileEl && e.classList.contains('cliquable')))
         if (vise) return
         if (policeOn) {
           const g = groupePoliceGet()
@@ -545,6 +584,8 @@
           g.add(this.trait.ligne)
           return
         }
+        // Dessiner dans l'air est une option : par défaut on dessine sur la toile.
+        if (!modeAirOn) return
         const calque = calques[actif]
         if (!calque.visible) return // calque caché : on ne dessine pas dedans
         const groupe = groupeDe(actif)
@@ -578,17 +619,21 @@
       this.el.addEventListener('triggerup', this.onUp)
     },
     tick() {
-      if (this.surToile) {
-        const v = visee(this.el)
-        if (v) {
-          traitToile(this.surToile.dernier, v, PINCEAUX_PX[tailleIdx], couleurToile)
-          this.surToile.dernier = v
-          montrerCurseur(v.point, PINCEAUX_PX[tailleIdx])
-        } else {
-          this.surToile.dernier = null
-          cacherCurseur()
+      // La pointe se voit dès qu'on vise la toile, avant d'appuyer.
+      if (toileEl && window.__hub && window.__hub.salles() === 'dessin') {
+        const v = policeOn || modeAirOn ? null : visee(this.el)
+        pointe(this.el, v ? v.point : null, PINCEAUX_PX[tailleIdx])
+        if (this.surToile) {
+          if (v) {
+            traitToile(this.surToile.dernier, v, PINCEAUX_PX[tailleIdx], couleurToile)
+            this.surToile.dernier = v
+          } else {
+            this.surToile.dernier = null
+          }
+          return
         }
-        return
+      } else if (this.surToile) {
+        this.surToile = null
       }
       if (!this.enfonce || !this.trait) return
       const t = this.trait
@@ -626,11 +671,28 @@
     toile,
     palette,
     couleurToile() { return couleurToile },
+    // Fond de la toile : sombre ou papier. Repeint toute la toile (annulable).
+    basculerFond() {
+      if (!toileCtx) return fondToile
+      noter({ t: 'toile', snap: copieToile() })
+      fondToile = fondToile === 'sombre' ? 'papier' : 'sombre'
+      toileCtx.fillStyle = FONDS[fondToile]
+      toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+      if (toileTex) toileTex.needsUpdate = true
+      try { localStorage.setItem(FOND_CLE, fondToile) } catch (e) { /* stockage indisponible */ }
+      sauverToile()
+      return fondToile
+    },
+    // Dessin dans l'air : désactivé par défaut. Sans argument, bascule.
+    airActif(v) {
+      modeAirOn = v === undefined ? !modeAirOn : !!v
+      return modeAirOn
+    },
     // Efface toute la toile (fond sombre), et garde l'effacement dans l'historique.
     effacerToile() {
       if (!toileCtx) return false
       noter({ t: 'toile', snap: copieToile() })
-      toileCtx.fillStyle = TOILE_FOND
+      toileCtx.fillStyle = FONDS[fondToile]
       toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
       if (toileTex) toileTex.needsUpdate = true
       sauverToile()
