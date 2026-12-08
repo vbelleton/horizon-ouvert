@@ -27,7 +27,6 @@
     cap: 'vagues',
     entrainement: 'piece',
     patrimoine: 'vent',
-    udemy: 'feu',
     dessin: 'ruisseau',
     silence: null,
   }
