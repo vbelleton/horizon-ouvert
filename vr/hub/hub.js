@@ -346,7 +346,7 @@
   )
   const texturesCiel = {}
   function poserCiel(id) {
-    texturesCiel[id] = texturesCiel[id] || CIELS[id]()
+    texturesCiel[id] = texturesCiel[id] || (CIELS[id] || CIELS.hub)()
     sphereCiel.material.map = texturesCiel[id]
     sphereCiel.material.needsUpdate = true
   }
@@ -396,6 +396,7 @@
     { id: 'udemy', nom: 'Suivi Udemy', sous: 'Leçons suivies', signe: '▤', actif: true, teinte: C.or },
     { id: 'dessin', nom: 'Dessiner', sous: 'Tracer dans l’air', signe: '✐', actif: true, teinte: C.cyan },
     { id: 'frise', nom: 'La frise', sous: 'L’histoire dans l’ordre', signe: '⧗', actif: true, teinte: C.or },
+    { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true, teinte: C.cyan },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
@@ -418,7 +419,8 @@
     titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
     // Les portails en arc devant soi, les deux actifs au centre.
-    const ecart = 13
+    // 13° entre deux portails ; un peu moins s'il y en a plus, pour garder l'arc devant soi.
+    const ecart = Math.min(13, 182 / (PORTAILS.length - 1))
     PORTAILS.forEach((p, i) => {
       const angle = (i - (PORTAILS.length - 1) / 2) * ecart
       const { position, rotation } = surCercle(angle, 4.4, 0)
