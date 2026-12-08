@@ -1678,7 +1678,7 @@
       panneau.setAttribute('width', '1.2')
       panneau.setAttribute('height', '0.9')
       panneau.setAttribute('position', `${-1.2 + decalage} 1.6 -2.6`)
-      panneau.setAttribute('material', { color: '#EAF0FA', side: 'double', transparent: true })
+      panneau.setAttribute('material', { shader: 'flat', color: '#EAF0FA', side: 'double', transparent: true })
       salle.appendChild(panneau)
       // L'image est chargée à part, puis posée comme texture du panneau.
       const img = new Image()
@@ -1706,27 +1706,43 @@
   // Une seule note, sous le bouton Importer, pour dire pourquoi l'import n'a pas eu lieu.
   let note = null
   function avertir(salle, texte) {
-    if (!note) note = plaque(salle, { w: 1.6, h: 0.3, dessin: 'texte', position: '0.75 0.1 -2.1', donnees: { titre: '', texte: '' } })
+    if (!note) note = plaque(salle, { w: 1.6, h: 0.3, dessin: 'texte', position: '0 0.12 -2.0', donnees: { titre: '', texte: '' } })
     maj(note, { texte })
   }
 
   function construireDessin() {
     const s = nouvelleSalle('dessin')
-    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 2.85 -3.4', donnees: { titre: 'Dessiner', texte: 'Appuie sur la gâchette et trace dans l’air. Les traits restent ici jusqu’à effacement.' } })
-    const couleur = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: '-0.75 1.12 -2.1', rotation: '-20 0 0', clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
-    const calque = plaque(s, { w: 1.4, h: 0.24, dessin: 'bouton', donnees: { texte: 'Calque : Décor' }, position: '0.75 1.12 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.calqueSuivant(); maj(calque, { texte: 'Calque : ' + c.nom }); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
-    const voir = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: '-0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
-    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: '0.75 0.82 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.effacer() })
-    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Annuler' }, position: '-0.75 0.42 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.annuler() })
-    const pinceau = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: '-0.75 0.12 -2.1', rotation: '-20 0 0', clic: () => maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }) })
-    // Atelier de police : arrêt, puis A, B, … Z. Dessine une lettre avec la manette.
-    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Aperçu' }, position: '-0.75 1.75 -2.1', rotation: '-20 0 0', clic: () => window.DESSIN.apercu() })
-    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Saisir un mot' }, position: '0.75 1.75 -2.1', rotation: '-20 0 0', clic: () => { if (window.DESSIN.saisirMot() === 'casque') avertir(s, 'Le mot se tape sur ordinateur. Sur casque, pas encore de clavier.') } })
-    const police = plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police : arrêt' }, position: '0.75 0.12 -2.1', rotation: '-20 0 0', clic: () => maj(police, { texte: window.DESSIN.policeSuivante() }) })
-    // Importer un fichier de l'appareil (image ou texte). Rien n'est envoyé ni sauvegardé.
+    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.2 -3.4', donnees: { titre: 'Dessiner', texte: 'Vise la toile et appuie sur la gâchette. Prends une couleur à droite.' } })
+    // La toile 2D au centre : rien devant elle. La palette est à droite.
+    window.DESSIN.toile(s)
+    window.DESSIN.palette(s)
+    window.DESSIN.planche(s)
+
+    // Colonne de gauche : les outils de la toile.
+    const G = (y) => `-1.9 ${y} -2.4`
+    const rotG = '0 30 0'
+    plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Annuler' }, position: G(2.25), rotation: rotG, clic: () => window.DESSIN.annuler() })
+    const pinceau = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: G(1.93), rotation: rotG, clic: () => maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }) })
+    const fond = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Fond : sombre' }, position: G(1.61), rotation: rotG, clic: () => maj(fond, { texte: 'Fond : ' + window.DESSIN.basculerFond() }) })
+    plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer la toile' }, position: G(1.29), rotation: rotG, clic: () => window.DESSIN.effacerToile() })
     const importer = () => ouvrirImport(s)
-    plaque(s, { w: 1.2, h: 0.24, dessin: 'bouton', donnees: { texte: 'Importer' }, position: '0.75 0.42 -2.1', rotation: '-20 0 0', clic: importer })
-    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.42 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
+    plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Importer' }, position: G(0.97), rotation: rotG, clic: importer })
+    plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Saisir un mot' }, position: G(0.65), rotation: rotG, clic: () => { if (window.DESSIN.saisirMot() === 'casque') avertir(s, 'Le mot se tape sur ordinateur. Sur casque, pas encore de clavier.') } })
+
+    // Colonne de droite, sous la palette : le dessin dans l'air (option), par couches.
+    const D = (y) => `1.9 ${y} -2.4`
+    const rotD = '0 -30 0'
+    const air = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Air : non' }, position: D(1.62), rotation: rotD, clic: () => maj(air, { texte: 'Air : ' + (window.DESSIN.airActif() ? 'oui' : 'non') }) })
+    const couleur = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: D(1.3), rotation: rotD, clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
+    const calque = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Calque : Décor' }, position: D(0.98), rotation: rotD, clic: () => { const c = window.DESSIN.calqueSuivant(); maj(calque, { texte: 'Calque : ' + c.nom }); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
+    const voir = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: D(0.66), rotation: rotD, clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
+    plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: D(0.34), rotation: rotD, clic: () => window.DESSIN.effacer() })
+
+    // Sous la toile : l'atelier de police (deux boutons au centre, loin des colonnes).
+    const police = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police : arrêt' }, position: '-0.6 0.62 -2.3', rotation: '-20 0 0', clic: () => maj(police, { texte: window.DESSIN.policeSuivante() }) })
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Aperçu' }, position: '0.6 0.62 -2.3', rotation: '-20 0 0', clic: () => window.DESSIN.apercu() })
+
+    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.5 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
     // Les deux manettes savent tracer, et on retrouve les traits de la dernière visite.
     document.querySelectorAll('[laser-controls]').forEach((m) => m.setAttribute('trait-manette', ''))
     window.DESSIN.restaurer()

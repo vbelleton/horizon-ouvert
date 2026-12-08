@@ -132,9 +132,22 @@
   let lettreIdx = 0
   let policeLisible = true
   let glyphes = {}
-  let groupePolice = null
   let apercuGroupe = null
   let hauteurFixe = null
+
+  // La planche : une surface carrée où l'on dessine chaque lettre comme sur la toile. Deux
+  // lignes la guident, la ligne de base et la hauteur des capitales. Les lettres sont mises à
+  // l'échelle par la planche (une capitale = HAUTEUR_CAP), pas par la première lettre dessinée.
+  // Unités de planche : x de -0,5 à 0,5, y = 0 sur la ligne de base. Le tout, en [x, y, 0, …].
+  const PLANCHE_PX = 640
+  const PLANCHE_M = 1.2
+  const BASE_V = 0.30
+  const CAP_V = 0.80
+  const HAUTEUR_CAP = CAP_V - BASE_V
+  let glyphes2 = {}
+  let plancheEl = null
+  let plancheCtx = null
+  let plancheTex = null
 
   function lirePolice() {
     try {
@@ -142,6 +155,7 @@
       if (!brut) return
       const d = JSON.parse(brut)
       glyphes = (d && d.glyphes) || {}
+      glyphes2 = (d && d.glyphes2) || {}
       hauteurFixe = (d && +d.hauteurFixe) || null
     } catch (e) {
       policeLisible = false
@@ -150,33 +164,128 @@
   }
   function sauverPolice() {
     if (!policeLisible) return
-    try { localStorage.setItem(POLICE_CLE, JSON.stringify({ v: 1, glyphes, hauteurFixe })) } catch (e) { /* stockage indisponible */ }
+    try { localStorage.setItem(POLICE_CLE, JSON.stringify({ v: 2, glyphes, glyphes2, hauteurFixe })) } catch (e) { /* stockage indisponible */ }
   }
-  function groupePoliceGet() {
-    const racine = document.getElementById('salle-dessin')
-    if (!racine) return null
-    if (!groupePolice) {
-      groupePolice = new THREE.Group()
-      groupePolice.name = 'police'
-      racine.object3D.add(groupePolice)
-    }
-    return groupePolice
-  }
-  // Affiche le tracé de la lettre courante, et rien d'autre.
+  // Montre ou cache la planche, et la redessine pour la lettre courante.
   function montrerLettre() {
-    const g = groupePoliceGet()
-    if (!g) return
-    g.children.slice().forEach((l) => { g.remove(l); liberer(l) })
-    g.visible = policeOn
-    if (!policeOn) return
-    const traits = glyphes[ALPHABET[lettreIdx]] || []
-    traits.forEach((pts) => {
-      const n = Math.min(Math.floor(pts.length / 3), MAX_POINTS)
-      if (!n) return
-      const tr = nouveauTrait(COULEUR_POLICE, 0)
-      for (let k = 0; k < n; k++) ajouterPoint(tr, new THREE.Vector3(pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]))
-      g.add(tr.ligne)
+    if (plancheEl) {
+      plancheEl.setAttribute('visible', policeOn)
+      // Cachée, elle ne doit pas arrêter le rayon : seule la classe le décide.
+      plancheEl.classList.toggle('cliquable', policeOn)
+    }
+    if (policeOn) dessinerPlanche()
+  }
+
+  // Redessine la planche : fond, lignes-guides, lettre en filigrane, traits de la lettre.
+  function dessinerPlanche() {
+    if (!plancheCtx) return
+    const g = plancheCtx
+    const W = PLANCHE_PX
+    const lettre = ALPHABET[lettreIdx]
+    g.fillStyle = '#131B33'
+    g.fillRect(0, 0, W, W)
+    const yBase = (1 - BASE_V) * W
+    const yCap = (1 - CAP_V) * W
+    const yX = (1 - (BASE_V + 0.7 * HAUTEUR_CAP)) * W
+    g.save()
+    g.font = '700 460px Inter, system-ui, sans-serif'
+    g.textAlign = 'center'
+    g.fillStyle = 'rgba(234,240,250,0.07)'
+    g.fillText(lettre, W / 2, yBase)
+    g.restore()
+    const ligne = (y, couleur, texte) => {
+      g.save()
+      g.setLineDash([12, 9])
+      g.lineWidth = 2
+      g.strokeStyle = couleur
+      g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke()
+      g.setLineDash([])
+      g.fillStyle = couleur
+      g.font = '500 20px Inter, system-ui, sans-serif'
+      g.fillText(texte, 12, y - 8)
+      g.restore()
+    }
+    ligne(yCap, 'rgba(255,209,102,0.85)', 'capitales')
+    ligne(yX, 'rgba(234,240,250,0.35)', 'minuscules')
+    ligne(yBase, 'rgba(79,209,255,0.9)', 'ligne de base')
+    g.fillStyle = 'rgba(234,240,250,0.9)'
+    g.font = '600 26px Inter, system-ui, sans-serif'
+    g.fillText('Lettre ' + lettre, 12, 34)
+    const pieces = glyphes2[lettre] || []
+    g.strokeStyle = COULEUR_POLICE
+    g.lineWidth = 14
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    pieces.forEach((pts) => {
+      g.beginPath()
+      for (let k = 0; k < pts.length; k += 3) {
+        const px = (pts[k] + 0.5) * W
+        const py = (1 - (pts[k + 1] + BASE_V)) * W
+        if (k === 0) g.moveTo(px, py); else g.lineTo(px, py)
+      }
+      g.stroke()
     })
+    if (!pieces.length && glyphes[lettre] && glyphes[lettre].length) {
+      g.fillStyle = 'rgba(255,209,102,0.9)'
+      g.font = '500 22px Inter, system-ui, sans-serif'
+      g.fillText('Cette lettre vient d’un ancien dessin : redessine-la ici.', 12, W - 16)
+    }
+    if (plancheTex) plancheTex.needsUpdate = true
+  }
+
+  // Un point de la visée, ajouté au morceau en cours de la planche.
+  function pointPlanche(etat, v) {
+    const x = v.u - 0.5
+    const y = v.v - BASE_V
+    if (etat.dernier && Math.hypot(x - etat.dernier.x, y - etat.dernier.y) < 0.004) return
+    if (etat.piece.length / 3 >= MAX_POINTS) return
+    if (plancheCtx) {
+      const g = plancheCtx
+      const W = PLANCHE_PX
+      g.strokeStyle = COULEUR_POLICE
+      g.fillStyle = COULEUR_POLICE
+      g.lineWidth = 14
+      g.lineCap = 'round'
+      g.beginPath()
+      const px = (x + 0.5) * W
+      const py = (1 - (y + BASE_V)) * W
+      if (etat.dernier) { g.moveTo((etat.dernier.x + 0.5) * W, (1 - (etat.dernier.y + BASE_V)) * W); g.lineTo(px, py); g.stroke() }
+      else { g.arc(px, py, 7, 0, Math.PI * 2); g.fill() }
+      if (plancheTex) plancheTex.needsUpdate = true
+    }
+    etat.piece.push(+x.toFixed(4), +y.toFixed(4), 0)
+    etat.dernier = { x, y }
+  }
+  // Ferme le morceau en cours : un point seul devient un petit trait (un point de lettre).
+  function fermerPiece(etat) {
+    if (etat.piece.length === 3) etat.piece.push(etat.piece[0], etat.piece[1], 0)
+    if (etat.piece.length >= 6) etat.pieces.push(etat.piece)
+    etat.piece = []
+    etat.dernier = null
+  }
+
+  // Construit la planche dans la salle (cachée tant qu'on n'est pas en mode Police).
+  function planche(salle) {
+    const c = document.createElement('canvas')
+    c.width = PLANCHE_PX; c.height = PLANCHE_PX
+    plancheCtx = c.getContext('2d')
+    plancheEl = document.createElement('a-plane')
+    plancheEl.setAttribute('width', String(PLANCHE_M))
+    plancheEl.setAttribute('height', String(PLANCHE_M))
+    plancheEl.setAttribute('position', '0 1.65 -2.45')
+    plancheEl.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
+    plancheEl.setAttribute('visible', false)
+    salle.appendChild(plancheEl)
+    plancheEl.addEventListener('loaded', () => {
+      const mat = plancheEl.getObject3D('mesh') && plancheEl.getObject3D('mesh').material
+      if (!mat) return
+      plancheTex = new AFRAME.THREE.CanvasTexture(c)
+      plancheTex.colorSpace = AFRAME.THREE.SRGBColorSpace
+      mat.map = plancheTex
+      mat.needsUpdate = true
+      dessinerPlanche()
+    })
+    return plancheEl
   }
 
   // Aperçu : chaque lettre est ramenée à la même hauteur (0,36 m), à l'origine, puis posée
@@ -225,6 +334,14 @@
     const echelle = hauteurReference()
     const lettres = motCourant.split('').map((ch) => {
       if (ch === ' ') return { ch, espace: true, avance: ESPACE_MOT }
+      const neuf = glyphes2[ch] || []
+      if (neuf.length) {
+        // Lettre dessinée sur la planche : la ligne de base est y = 0, la hauteur d'une capitale HAUTEUR_CAP.
+        let minX = Infinity, maxX = -Infinity
+        neuf.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]) } })
+        const ech = HAUTEUR_LETTRE / HAUTEUR_CAP
+        return { ch, traits: neuf, minX, minY: 0, echelle: ech, avance: Math.max(maxX - minX, 0.05) * ech + ESPACE_LETTRE }
+      }
       const traits = glyphes[ch] || []
       if (!traits.length) return { ch, vide: true, avance: ESPACE_MOT }
       let minX = Infinity, minY = Infinity, maxX = -Infinity
@@ -352,6 +469,194 @@
     },
   })
 
+
+  // ---- Toile 2D -----------------------------------------------------------------
+  // Une vraie surface : on dessine dessus, la pointe de l'outil est visible, et la
+  // couleur se choisit dans une palette complète (toutes les nuances).
+  const TOILE_W = 1600
+  const TOILE_H = 1000
+  const TOILE_CLE = 'horizon-ouvert.toile.v1'
+  const FONDS = { sombre: '#131B33', papier: '#F3EFE6' }
+  const FOND_CLE = 'horizon-ouvert.toile.fond.v1'
+  let fondToile = 'sombre'
+  let modeAirOn = false
+  const PINCEAUX_PX = [3, 10, 24]
+  let toileEl = null
+  let toileCanvas = null
+  let toileCtx = null
+  let toileTex = null
+  let toileLisible = true
+  let couleurToile = '#EAF0FA'
+  let curseur = null
+
+  function creerToileCanvas() {
+    toileCanvas = document.createElement('canvas')
+    toileCanvas.width = TOILE_W
+    toileCanvas.height = TOILE_H
+    toileCtx = toileCanvas.getContext('2d')
+    try { if (localStorage.getItem(FOND_CLE) === 'papier') fondToile = 'papier' } catch (e) { /* stockage indisponible */ }
+    toileCtx.fillStyle = FONDS[fondToile]
+    toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+    try {
+      const brut = localStorage.getItem(TOILE_CLE)
+      if (brut) {
+        const img = new Image()
+        img.onload = () => { toileCtx.drawImage(img, 0, 0, TOILE_W, TOILE_H); if (toileTex) toileTex.needsUpdate = true }
+        img.src = brut
+      }
+    } catch (e) {
+      toileLisible = false
+      console.warn('[hub] toile illisible, elle ne sera pas modifiée', e)
+    }
+  }
+
+  function sauverToile() {
+    if (!toileLisible) return
+    try { localStorage.setItem(TOILE_CLE, toileCanvas.toDataURL('image/jpeg', 0.85)) } catch (e) { /* stockage plein ou indisponible */ }
+  }
+
+  // Le point visé sur la toile, en pixels de la toile (ou null).
+  function visee(el, cible) {
+    const r = el.components && el.components.raycaster
+    const but = cible || toileEl
+    if (!r || !r.intersections || !r.intersections.length || !but) return null
+    // Le plus proche d'abord : un bouton devant la toile la masque, on ne dessine pas à travers.
+    const i = r.intersections[0]
+    if (!i.object || i.object.el !== but || !i.uv) return null
+    return { x: i.uv.x * TOILE_W, y: (1 - i.uv.y) * TOILE_H, u: i.uv.x, v: i.uv.y, point: i.point }
+  }
+
+  function traitToile(a, b, px, couleur) {
+    toileCtx.strokeStyle = couleur
+    toileCtx.fillStyle = couleur
+    toileCtx.lineWidth = px
+    toileCtx.lineCap = 'round'
+    toileCtx.lineJoin = 'round'
+    toileCtx.beginPath()
+    if (!a) { toileCtx.arc(b.x, b.y, px / 2, 0, Math.PI * 2); toileCtx.fill() }
+    else { toileCtx.moveTo(a.x, a.y); toileCtx.lineTo(b.x, b.y); toileCtx.stroke() }
+    if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // Une copie de la toile, pour annuler un coup de pinceau.
+  function copieToile() {
+    const c = document.createElement('canvas')
+    c.width = TOILE_W; c.height = TOILE_H
+    c.getContext('2d').drawImage(toileCanvas, 0, 0)
+    return c
+  }
+
+  // La pointe : une bague de la couleur et de la taille de l'outil, visible dès qu'on
+  // vise la toile (avant même d'appuyer). Chaque main dit ce qu'elle vise.
+  const pointes = new Map()
+  function pointe(main, point, px) {
+    if (!curseur) return
+    pointes.set(main, point ? { point, px } : null)
+    let actif = null
+    pointes.forEach((v) => { if (v) actif = v })
+    if (!actif) { curseur.visible = false; return }
+    const racine = document.getElementById('salle-dessin')
+    if (!racine) return
+    const local = actif.point.clone()
+    racine.object3D.worldToLocal(local)
+    curseur.position.set(local.x, local.y, local.z + 0.02)
+    // Au moins 1,4 cm de rayon, sinon la pointe disparaît à cette distance.
+    curseur.scale.setScalar(Math.max((actif.px / 2) * (2.4 / TOILE_W), 0.014))
+    curseur.material.color.set(couleurToile)
+    curseur.visible = true
+  }
+
+  // La palette : toute la teinte, avec clair et foncé. Un clic prend la couleur visée.
+  let palettePixels = null
+  function palette(salle) {
+    const c = document.createElement('canvas')
+    c.width = 512; c.height = 288
+    const g = c.getContext('2d')
+    // 256 px de teintes (clair en haut, foncé en bas), puis 32 px de gris du blanc au noir.
+    const teintes = g.createLinearGradient(0, 0, c.width, 0)
+    for (let i = 0; i <= 6; i++) teintes.addColorStop(i / 6, `hsl(${i * 60}, 100%, 50%)`)
+    g.fillStyle = teintes; g.fillRect(0, 0, c.width, 256)
+    const clair = g.createLinearGradient(0, 0, 0, 256)
+    clair.addColorStop(0, 'rgba(255,255,255,1)'); clair.addColorStop(0.5, 'rgba(255,255,255,0)')
+    clair.addColorStop(0.5, 'rgba(0,0,0,0)'); clair.addColorStop(1, 'rgba(0,0,0,1)')
+    g.fillStyle = clair; g.fillRect(0, 0, c.width, 256)
+    const gris = g.createLinearGradient(0, 0, c.width, 0)
+    gris.addColorStop(0, '#ffffff'); gris.addColorStop(1, '#000000')
+    g.fillStyle = gris; g.fillRect(0, 256, c.width, 32)
+    palettePixels = g
+    const el = document.createElement('a-plane')
+    el.setAttribute('class', 'cliquable')
+    el.setAttribute('width', '0.9')
+    el.setAttribute('height', '0.506')
+    el.setAttribute('position', '1.9 2.25 -2.4')
+    el.setAttribute('rotation', '0 -30 0')
+    el.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
+    salle.appendChild(el)
+    el.addEventListener('loaded', () => {
+      const mat = el.getObject3D('mesh') && el.getObject3D('mesh').material
+      if (!mat) return
+      const tex = new AFRAME.THREE.CanvasTexture(c)
+      tex.colorSpace = AFRAME.THREE.SRGBColorSpace
+      mat.map = tex; mat.needsUpdate = true
+    })
+    el.palette = true
+    // Un aperçu de la couleur choisie, sous la palette.
+    pastille = document.createElement('a-plane')
+    pastille.setAttribute('width', '0.9')
+    pastille.setAttribute('height', '0.1')
+    pastille.setAttribute('position', '1.9 1.9 -2.4')
+    pastille.setAttribute('rotation', '0 -30 0')
+    pastille.setAttribute('material', { shader: 'flat', color: couleurToile, side: 'double' })
+    salle.appendChild(pastille)
+    return el
+  }
+  let pastille = null
+  function choisirCouleur(c) {
+    couleurToile = c
+    if (pastille) pastille.setAttribute('material', 'color', c)
+  }
+
+  // Couleur visée sur la palette, en hexadécimal.
+  function couleurPalette(uv) {
+    if (!palettePixels) return null
+    const x = Math.min(511, Math.max(0, Math.floor(uv.x * 512)))
+    const y = Math.min(287, Math.max(0, Math.floor((1 - uv.y) * 288)))
+    const [r, g, b] = palettePixels.getImageData(x, y, 1, 1).data
+    return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
+  }
+
+  // Construit la toile dans la salle de dessin.
+  function toile(salle) {
+    creerToileCanvas()
+    toileEl = document.createElement('a-plane')
+    toileEl.setAttribute('class', 'cliquable')
+    toileEl.setAttribute('width', '2.4')
+    toileEl.setAttribute('height', '1.5')
+    toileEl.setAttribute('position', '0 1.65 -2.6')
+    toileEl.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
+    salle.appendChild(toileEl)
+    // Un cadre fin derrière la toile, pour qu'on voie où elle commence.
+    const cadre = document.createElement('a-plane')
+    cadre.setAttribute('width', '2.46')
+    cadre.setAttribute('height', '1.56')
+    cadre.setAttribute('position', '0 1.65 -2.612')
+    cadre.setAttribute('material', { shader: 'flat', color: '#56607A', side: 'double' })
+    salle.appendChild(cadre)
+    toileEl.addEventListener('loaded', () => {
+      const mat = toileEl.getObject3D('mesh') && toileEl.getObject3D('mesh').material
+      if (!mat) return
+      toileTex = new AFRAME.THREE.CanvasTexture(toileCanvas)
+      toileTex.colorSpace = AFRAME.THREE.SRGBColorSpace
+      mat.map = toileTex; mat.needsUpdate = true
+    })
+    // Curseur : une bague de la couleur et de la taille de la pointe.
+    const racine = salle.object3D
+    curseur = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 32), new THREE.MeshBasicMaterial({ color: couleurToile, transparent: true, opacity: 0.9, depthTest: false }))
+    curseur.visible = false
+    racine.add(curseur)
+    return toileEl
+  }
+
   // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
   const HISTORIQUE_MAX = 30
   const annulations = []
@@ -368,19 +673,36 @@
         if (!window.__hub || window.__hub.salles() !== 'dessin') return
         // Un panneau visé ou tenu a la priorité : pas de trait.
         if (this.el.__panneaux && this.el.__panneaux.size) return
-        // Un bouton visé a la priorité : on ne commence pas de trait sur lui.
-        const r = this.el.components.raycaster
-        const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e.classList.contains('cliquable')))
-        if (vise) return
+        // Palette : un clic prend la couleur visée.
+        const r0 = this.el.components.raycaster
+        const premier = r0 && r0.intersections && r0.intersections[0]
+        const surPalette = premier && premier.object && premier.object.el && premier.object.el.palette && premier.uv ? premier : null
+        if (surPalette) { const c = couleurPalette(surPalette.uv); if (c) choisirCouleur(c); return }
+        // Mode Police : on dessine la lettre sur la planche, et nulle part ailleurs.
         if (policeOn) {
-          const g = groupePoliceGet()
-          if (!g) return
-          this.enfonce = true
-          this.trait = nouveauTrait(COULEUR_POLICE, 0)
-          this.trait.lettre = ALPHABET[lettreIdx]
-          g.add(this.trait.ligne)
+          const pv = visee(this.el, plancheEl)
+          if (pv) {
+            this.surPlanche = { piece: [], pieces: [], dernier: null, lettre: ALPHABET[lettreIdx] }
+            pointPlanche(this.surPlanche, pv)
+          }
           return
         }
+        // Toile : on dessine sur la surface.
+        // (Pas avec « Air : oui », où l'on dessine dans l'air partout : la toile est alors inactive.)
+        const v0 = modeAirOn ? null : visee(this.el)
+        if (v0 && toileCtx) {
+          noter({ t: 'toile', snap: copieToile() })
+          this.surToile = { dernier: null }
+          traitToile(null, v0, PINCEAUX_PX[tailleIdx], couleurToile)
+          this.surToile.dernier = v0
+          return
+        }
+        // Un bouton visé a la priorité : on ne commence pas de trait sur lui.
+        const r = this.el.components.raycaster
+        const vise = !!(r && r.intersectedEls && r.intersectedEls.some((e) => e !== toileEl && e.classList.contains('cliquable')))
+        if (vise) return
+        // Dessiner dans l'air est une option : par défaut on dessine sur la toile.
+        if (!modeAirOn) return
         const calque = calques[actif]
         if (!calque.visible) return // calque caché : on ne dessine pas dedans
         const groupe = groupeDe(actif)
@@ -390,19 +712,19 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
-        if (this.trait && this.trait.lettre) {
-          // Tracé de police : on le range dans la lettre, sans l'annuler.
-          const pos = this.trait.ligne.geometry.attributes.position
-          const pts = []
-          for (let i = 0; i < this.trait.n; i++) pts.push(+pos.getX(i).toFixed(4), +pos.getY(i).toFixed(4), +pos.getZ(i).toFixed(4))
-          if (pts.length) {
-            const l = this.trait.lettre
-            glyphes[l] = (glyphes[l] || []).concat([pts])
-            // La première lettre dessinée fixe l'échelle de toute la police.
-            if (!hauteurFixe) hauteurFixe = hauteurDe(glyphes[l]) || null
+        if (this.surToile) { this.surToile = null; sauverToile(); return }
+        if (this.surPlanche) {
+          const e = this.surPlanche
+          this.surPlanche = null
+          fermerPiece(e)
+          if (e.pieces.length) {
+            glyphes2[e.lettre] = (glyphes2[e.lettre] || []).concat(e.pieces)
             sauverPolice()
+            if (apercuVisible) construireApercu()
           }
-        } else if (this.trait) {
+          return
+        }
+        if (this.trait) {
           noter({ t: 'trait', groupe: this.trait.ligne.parent, ligne: this.trait.ligne })
           sauver()
         }
@@ -413,6 +735,31 @@
       this.el.addEventListener('triggerup', this.onUp)
     },
     tick() {
+      // La pointe se voit dès qu'on vise la toile, avant d'appuyer.
+      if (policeOn && plancheEl && window.__hub && window.__hub.salles() === 'dessin') {
+        const v = visee(this.el, plancheEl)
+        pointe(this.el, v ? v.point : null, 14)
+        if (this.surPlanche) {
+          if (v) pointPlanche(this.surPlanche, v)
+          else fermerPiece(this.surPlanche)
+        }
+        return
+      }
+      if (toileEl && window.__hub && window.__hub.salles() === 'dessin') {
+        const v = modeAirOn ? null : visee(this.el)
+        pointe(this.el, v ? v.point : null, PINCEAUX_PX[tailleIdx])
+        if (this.surToile) {
+          if (v) {
+            traitToile(this.surToile.dernier, v, PINCEAUX_PX[tailleIdx], couleurToile)
+            this.surToile.dernier = v
+          } else {
+            this.surToile.dernier = null
+          }
+          return
+        }
+      } else if (this.surToile) {
+        this.surToile = null
+      }
       if (!this.enfonce || !this.trait) return
       const t = this.trait
       if (t.n >= MAX_POINTS) { this.enfonce = false; return } // trait trop long : on s'arrête
@@ -433,6 +780,7 @@
   window.DESSIN = {
     COULEURS,
     couleur: COULEURS[0],
+    planche,
     calqueActif() { return calques[actif] },
     calqueSuivant() {
       actif = (actif + 1) % calques.length
@@ -446,6 +794,36 @@
       return c
     },
     restaurer,
+    toile,
+    palette,
+    couleurToile() { return couleurToile },
+    // Fond de la toile : sombre ou papier. Repeint toute la toile (annulable).
+    basculerFond() {
+      if (!toileCtx) return fondToile
+      noter({ t: 'toile', snap: copieToile() })
+      fondToile = fondToile === 'sombre' ? 'papier' : 'sombre'
+      toileCtx.fillStyle = FONDS[fondToile]
+      toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+      if (toileTex) toileTex.needsUpdate = true
+      try { localStorage.setItem(FOND_CLE, fondToile) } catch (e) { /* stockage indisponible */ }
+      sauverToile()
+      return fondToile
+    },
+    // Dessin dans l'air : désactivé par défaut. Sans argument, bascule.
+    airActif(v) {
+      modeAirOn = v === undefined ? !modeAirOn : !!v
+      return modeAirOn
+    },
+    // Efface toute la toile (fond sombre), et garde l'effacement dans l'historique.
+    effacerToile() {
+      if (!toileCtx) return false
+      noter({ t: 'toile', snap: copieToile() })
+      toileCtx.fillStyle = FONDS[fondToile]
+      toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+      if (toileTex) toileTex.needsUpdate = true
+      sauverToile()
+      return true
+    },
     // Aperçu : écrit le mot courant avec les tracés de la police. Un second appel l'efface.
     apercu() {
       apercuVisible = !apercuVisible
@@ -495,8 +873,10 @@
     effacer() {
       if (policeOn) {
         delete glyphes[ALPHABET[lettreIdx]]
+        delete glyphes2[ALPHABET[lettreIdx]]
         sauverPolice()
         montrerLettre()
+        if (apercuVisible) construireApercu()
         return
       }
       const c = calques[actif]
@@ -509,8 +889,27 @@
     },
     // Annule la dernière action : un trait disparaît, ou un effacement est rendu.
     annuler() {
+      if (policeOn) {
+        // Sur la planche : on retire le dernier morceau tracé de la lettre.
+        const l = ALPHABET[lettreIdx]
+        const liste = glyphes2[l]
+        if (!liste || !liste.length) return false
+        liste.pop()
+        if (!liste.length) delete glyphes2[l]
+        sauverPolice()
+        dessinerPlanche()
+        if (apercuVisible) construireApercu()
+        return true
+      }
       const e = annulations.pop()
       if (!e) return false
+      if (e.t === 'toile') {
+        toileCtx.clearRect(0, 0, TOILE_W, TOILE_H)
+        toileCtx.drawImage(e.snap, 0, 0)
+        if (toileTex) toileTex.needsUpdate = true
+        sauverToile()
+        return true
+      }
       if (e.t === 'trait') {
         if (e.groupe) e.groupe.remove(e.ligne)
         liberer(e.ligne)
