@@ -19,7 +19,7 @@ const contexte: {
     composer: (cartes: Record<string, Carte>, phrases: Phrase[], auj: number, nouvelles?: number) => Phrase[]
     bilan: (cartes: Record<string, Carte>, phrases: Phrase[], auj: number) => { vues: number; ancrees: number; dues: number; restantes: number; prochaine: number | null }
   }
-  HUB_SALLES?: { portail: { id: string } }[]
+  HUB_SALLES?: unknown[]
 } = {}
 for (const f of ['langues-phrases.js', 'langues.js']) {
   runInNewContext(readFileSync(new URL(`../../vr/hub/${f}`, import.meta.url), 'utf8'), contexte)
@@ -35,7 +35,7 @@ test('les phrases citent Tatoeba et sa licence, et sont bien formées', () => {
   expect(defauts).toEqual([])
   // Un identifiant par phrase, sans collision.
   expect(new Set(phrases.map(([en]) => L.id(en))).size).toBe(phrases.length)
-  expect(contexte.HUB_SALLES!.map((s) => s.portail.id)).toContain('langues')
+  expect(contexte.HUB_SALLES!.length).toBe(1)
 })
 
 test('le jour est le jour local, même tard le soir en France', () => {

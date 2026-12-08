@@ -395,13 +395,12 @@
     { id: 'patrimoine', nom: 'Patrimoine', sous: 'Voir ce que tu possèdes', signe: '◇', actif: true, teinte: C.cyan },
     { id: 'udemy', nom: 'Suivi Udemy', sous: 'Leçons suivies', signe: '▤', actif: true, teinte: C.or },
     { id: 'dessin', nom: 'Dessiner', sous: 'Tracer dans l’air', signe: '✐', actif: true, teinte: C.cyan },
+    { id: 'frise', nom: 'La frise', sous: 'L’histoire dans l’ordre', signe: '⧗', actif: true, teinte: C.or },
+    { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true, teinte: C.cyan },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
-  // Les salles écrites dans leur propre fichier (langues.js…) s'ajoutent ici, avant les liens.
-  const SALLES_EN_PLUS = window.HUB_SALLES || []
-  PORTAILS.splice(PORTAILS.findIndex((p) => p.lien), 0, ...SALLES_EN_PLUS.map((x) => ({ teinte: C.cyan, ...x.portail })))
 
   let titreHub = null
   let finAnnonce = 0
@@ -2144,6 +2143,10 @@
     if (!sansFondu) await fondu(1, 0, 380)
   }
 
+  // Les salles écrites dans leur propre fichier (frise.js…) se déclarent dans
+  // window.HUB_SALLES ; le Hub les construit en leur passant ses outils.
+  const OUTILS = { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle, nouvelleSalle, allerA, rafraichirCliquables, ciel, ciels: CIELS }
+
   function demarrer() {
     scene.object3D.add(sphereCiel)
     tourEl = construireTour(scene)
@@ -2162,12 +2165,9 @@
     construireDomaines()
     construireCap()
     construireTest()
-    // Ce dont une salle écrite dans son propre fichier a besoin pour se construire.
-    const outils = { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle, nouvelleSalle, allerA, rafraichirCliquables }
-    SALLES_EN_PLUS.forEach((x) => {
-      if (x.ciel) CIELS[x.portail.id] = () => ciel(x.ciel)
-      try { x.construire(outils) } catch (e) { console.error('[hub] salle', x.portail && x.portail.id, e) }
-    })
+    for (const construire of window.HUB_SALLES || []) {
+      try { construire(OUTILS) } catch (e) { console.error('[hub] salle non construite', e) }
+    }
     brancherManettes()
     const depart = location.hash.slice(1)
     allerA(salles[depart] ? depart : 'hub', true)

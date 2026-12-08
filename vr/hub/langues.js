@@ -396,11 +396,10 @@
   }
 
   racine.LANGUES = { INTERVALLES, REVUES_MAX, NOUVELLES, id, jour, apres, sens, composer, bilan, construire }
-  // hub.js construit les salles déclarées ici, avec ses outils de dessin.
-  ;(racine.HUB_SALLES = racine.HUB_SALLES || []).push({
-    portail: { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true },
+  // Le Hub appelle chaque fonction de HUB_SALLES avec ses outils ; le portail est déclaré dans hub.js.
+  racine.HUB_SALLES = (racine.HUB_SALLES || []).concat(function construireLangues(H) {
     // Bleu nuit, un horizon à peine lumineux, comme les autres salles.
-    ciel: [[0, '#04060D'], [0.3, '#0B1020'], [0.44, '#121B34'], [0.49, '#1E3A5C'], [0.5, '#2C5A80'], [0.505, '#141C33'], [0.6, '#0B1020'], [1, '#04060D']],
-    construire,
+    if (H.ciels && H.ciel) H.ciels.langues = () => H.ciel([[0, '#04060D'], [0.3, '#0B1020'], [0.44, '#121B34'], [0.49, '#1E3A5C'], [0.5, '#2C5A80'], [0.505, '#141C33'], [0.6, '#0B1020'], [1, '#04060D']])
+    return construire(H)
   })
 })(typeof window !== 'undefined' ? window : globalThis)
