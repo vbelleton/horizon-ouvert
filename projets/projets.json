@@ -4,30 +4,101 @@
     {
       "nom": "Horizon Ouvert (accueil)",
       "depot": "vbelleton/horizon-ouvert",
-      "adresses": [{ "url": "https://horizon-ouvert.pages.dev/" }, { "url": "https://horizon-ouvert.pages.dev/connexion" }],
+      "adresses": [
+        {
+          "url": "https://horizon-ouvert.pages.dev/"
+        },
+        {
+          "url": "https://horizon-ouvert.pages.dev/connexion"
+        }
+      ],
       "notes": "Nuxt + Cloudflare Pages"
     },
     {
       "nom": "Horizon Ouvert (Hub VR)",
       "depot": "vbelleton/horizon-ouvert",
-      "adresses": [{ "url": "https://horizon-ouvert.pages.dev/hub/" }, { "url": "https://horizon-ouvert.pages.dev/api/actualites" }]
+      "adresses": [
+        {
+          "url": "https://horizon-ouvert.pages.dev/hub/"
+        },
+        {
+          "url": "https://horizon-ouvert.pages.dev/api/actualites"
+        }
+      ]
     },
     {
       "nom": "Horizon Ouvert (base Supabase)",
       "depot": "vbelleton/horizon-ouvert",
-      "adresses": [{ "url": "https://tdrmgizqlqsdvvnvzdwx.supabase.co/auth/v1/health", "attendu": 401, "aide": "401 = le serveur répond, il veut juste une clé" }]
+      "adresses": [
+        {
+          "url": "https://tdrmgizqlqsdvvnvzdwx.supabase.co/auth/v1/health",
+          "attendu": 401,
+          "aide": "401 = le serveur répond, il veut juste une clé"
+        }
+      ]
     },
     {
       "nom": "Cieux Ouverts (VR)",
       "depot": "vbelleton/eglise-cieux-ouverts",
-      "adresses": [{ "url": "https://www.cieuxouverts.bzh/vr" }]
+      "adresses": [
+        {
+          "url": "https://www.cieuxouverts.bzh/vr"
+        }
+      ]
     },
     {
       "nom": "Poum Tchak",
       "depot": "vbelleton/poum-tchak",
-      "adresses": [{ "url": "https://vbelleton.github.io/poum-tchak/" }]
+      "adresses": [
+        {
+          "url": "https://vbelleton.github.io/poum-tchak/"
+        }
+      ]
     },
-    { "nom": "Routine Tracker", "depot": null, "adresses": [], "notes": "Sur le Mac (~/Projects/routine-tracker), pas en ligne. Ses données sont importées dans Horizon Ouvert." },
-    { "nom": "Petite Boutik Solidaire", "depot": "vbelleton/petite_boutik_solidaire", "adresses": [], "notes": "À COMPLÉTER : adresse publique ?" }
+    {
+      "nom": "Routine Tracker",
+      "depot": null,
+      "adresses": [],
+      "notes": "Sur le Mac (~/Projects/routine-tracker), pas en ligne. Ses données sont importées dans Horizon Ouvert."
+    },
+    {
+      "nom": "Petite Boutik Solidaire",
+      "depot": "vbelleton/petite-boutik",
+      "adresses": [
+        {
+          "url": "https://petite-boutik-solidaire.pages.dev/"
+        }
+      ],
+      "notes": "Cloudflare Pages. Dépôt doublon : vbelleton/petite_boutik_solidaire"
+    },
+    {
+      "nom": "Bras Ouverts (site)",
+      "depot": "vbelleton/bras-ouverts-site",
+      "adresses": [
+        {
+          "url": "https://bras-ouverts.pages.dev/"
+        }
+      ]
+    },
+    {
+      "nom": "Kapitou (site)",
+      "depot": "vbelleton/kapitou-site",
+      "adresses": [
+        {
+          "url": "https://kapitou.belletonv.workers.dev/",
+          "aide": "Vérifie seulement que la page d'accueil répond"
+        }
+      ],
+      "notes": "Dépôt privé"
+    },
+    {
+      "nom": "Pourquoi nous",
+      "depot": "vbelleton/pourquoi-nous",
+      "adresses": [
+        {
+          "url": "https://vbelleton.github.io/pourquoi-nous/"
+        }
+      ]
+    }
   ]
 }
