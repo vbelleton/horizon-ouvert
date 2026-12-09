@@ -1,0 +1,14 @@
+name: Veille des projets
+on:
+  schedule:
+    - cron: '0 6 * * *'   # tous les jours vers 7 h-8 h à Paris
+  workflow_dispatch: {}     # bouton « Run workflow » pour lancer à la main
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # En cas de panne, ce job échoue et GitHub t'envoie un e-mail automatiquement.
+      - run: node scripts/veille.mjs
