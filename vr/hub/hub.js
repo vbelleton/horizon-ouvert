@@ -394,7 +394,7 @@
     { id: 'entrainement', nom: 'Entraînement', sous: 'Répéter une situation', signe: '◈', actif: true, teinte: C.or },
     { id: 'patrimoine', nom: 'Patrimoine', sous: 'Voir ce que tu possèdes', signe: '◇', actif: true, teinte: C.cyan },
     { id: 'udemy', nom: 'Suivi Udemy', sous: 'Leçons suivies', signe: '▤', actif: true, teinte: C.or },
-    { id: 'dessin', nom: 'Dessiner', sous: 'Tracer dans l’air', signe: '✐', actif: true, teinte: C.cyan },
+    { id: 'dessin', nom: 'Atelier BD', sous: 'Cases, bulles, planche', signe: '✐', actif: true, teinte: C.cyan },
     { id: 'frise', nom: 'La frise', sous: 'L’histoire dans l’ordre', signe: '⧗', actif: true, teinte: C.or },
     { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true, teinte: C.cyan },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
@@ -1624,8 +1624,9 @@
 
   // ---- Salle de dessin -------------------------------------------------------------
   //
-  // On trace avec la gâchette de la manette (dessin.js). Deux boutons : changer de
-  // couleur, effacer. Rien n'est enregistré : les traits disparaissent à la fermeture.
+  // L'atelier BD : on dessine sur la toile avec la gâchette (dessin.js). Au-dessus de la
+  // toile, les gestes de la bande dessinée : tracer les cases, poser une bulle, enregistrer
+  // la planche en image. La toile reste dans ce navigateur d'une visite à l'autre.
 
   // ---- Import d'un fichier de l'appareil (atelier de dessin) -----------------------
   //
@@ -1692,20 +1693,47 @@
     }
   }
 
-  // Une seule note, sous le bouton Importer, pour dire pourquoi l'import n'a pas eu lieu.
+  // Une seule note, d'une ligne, entre le titre et les boutons de la BD : elle dit ce qui
+  // vient de se passer (bulle posée, planche enregistrée, import refusé).
+  DESSINS.note = (ctx, W, H, d) => {
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = C.or
+    ctx.font = `${H * 0.46}px ${SANS}`
+    ctx.fillText(d.texte || '', W / 2, H / 2)
+  }
   let note = null
   function avertir(salle, texte) {
-    if (!note) note = plaque(salle, { w: 1.6, h: 0.3, dessin: 'texte', position: '0 0.12 -2.0', donnees: { titre: '', texte: '' } })
+    if (!note) note = plaque(salle, { w: 2.6, h: 0.16, dessin: 'note', position: '0 2.86 -2.55', donnees: { texte: '' } })
     maj(note, { texte })
   }
 
   function construireDessin() {
     const s = nouvelleSalle('dessin')
-    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.2 -3.4', donnees: { titre: 'Dessiner', texte: 'Vise la toile et appuie sur la gâchette. Prends une couleur à droite.' } })
+    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.6 -3.4', donnees: { titre: 'Atelier BD', texte: 'Trace les cases, dessine à la gâchette, pose une bulle, puis emporte ta planche.' } })
     // La toile 2D au centre : rien devant elle. La palette est à droite.
     window.DESSIN.toile(s)
     window.DESSIN.palette(s)
     window.DESSIN.planche(s)
+
+    // Au-dessus de la toile : les trois gestes de la BD, dans l'ordre où on les fait.
+    const H = (x) => `${x} 2.62 -2.55`
+    const cases = plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: 'Cases' }, position: H(-0.9), clic: () => maj(cases, { texte: 'Cases : ' + window.DESSIN.casesSuivantes() }) })
+    const libelleBulle = () => (window.DESSIN.bulle() === 'non' ? 'Bulle' : 'Bulle : ' + window.DESSIN.bulle())
+    const bulle = plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: 'Bulle' }, position: H(0), clic: () => {
+      window.DESSIN.bulleSuivante()
+      maj(bulle, { texte: libelleBulle() })
+      if (window.DESSIN.bulle() !== 'non') avertir(s, 'Vise la toile et appuie : la bulle se pose là.')
+    } })
+    window.DESSIN.surBullePosee = () => {
+      maj(bulle, { texte: libelleBulle() })
+      avertir(s, 'Bulle posée. L’encre passe au noir pour écrire dedans.')
+    }
+    plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: '↓  Emporter', plein: true }, position: H(0.9), clic: () => {
+      avertir(s, window.DESSIN.enregistrerPlanche()
+        ? 'Planche enregistrée dans tes téléchargements. C’est assez pour aujourd’hui.'
+        : 'La planche n’a pas pu être enregistrée sur cet appareil.')
+    } })
 
     // Colonne de gauche : les outils de la toile.
     const G = (y) => `-1.9 ${y} -2.4`

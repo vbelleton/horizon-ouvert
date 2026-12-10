@@ -665,6 +665,161 @@
     if (annulations.length > HISTORIQUE_MAX) annulations.shift()
   }
 
+  // ---- Atelier BD ---------------------------------------------------------------
+  // Trois gestes de bande dessinée sur la toile : tracer les cases, poser une bulle,
+  // enregistrer la planche en image pour l'emporter.
+
+  // L'encre de la BD : noire sur papier, claire sur fond sombre.
+  function encre() { return fondToile === 'papier' ? '#1A1A1A' : '#EAF0FA' }
+
+  // Gabarits de cases, en fractions de la zone utile : [x, y, largeur, hauteur].
+  const GABARITS = [
+    { nom: 'aucune', cases: [] },
+    { nom: '3 en bande', cases: [[0, 0, 1 / 3, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 1 / 3, 1]] },
+    { nom: '4', cases: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+    { nom: '6', cases: [0, 1, 2].flatMap((c) => [[c / 3, 0, 1 / 3, 0.5], [c / 3, 0.5, 1 / 3, 0.5]]) },
+    { nom: '1 grande + 2', cases: [[0, 0, 0.6, 1], [0.6, 0, 0.4, 0.5], [0.6, 0.5, 0.4, 0.5]] },
+  ]
+  const MARGE = 44
+  const GOUTTIERE = 28
+  let gabaritIdx = 0
+  let gabaritEntree = null
+
+  function dessinerCases(cases) {
+    const g = toileCtx
+    const W = TOILE_W - 2 * MARGE
+    const H = TOILE_H - 2 * MARGE
+    g.save()
+    g.strokeStyle = encre()
+    g.lineWidth = 6
+    g.lineJoin = 'miter'
+    cases.forEach(([x, y, w, h]) => {
+      // La gouttière se partage entre deux cases voisines ; rien sur le bord de la planche.
+      const x0 = MARGE + x * W + (x > 0 ? GOUTTIERE / 2 : 0)
+      const y0 = MARGE + y * H + (y > 0 ? GOUTTIERE / 2 : 0)
+      const x1 = MARGE + (x + w) * W - (x + w < 0.999 ? GOUTTIERE / 2 : 0)
+      const y1 = MARGE + (y + h) * H - (y + h < 0.999 ? GOUTTIERE / 2 : 0)
+      g.strokeRect(x0, y0, x1 - x0, y1 - y0)
+    })
+    g.restore()
+  }
+
+  // Passe au gabarit suivant. Tant qu'on n'a rien dessiné depuis, le gabarit précédent
+  // est retiré d'abord : on fait défiler les choix sans les empiler.
+  function casesSuivantes() {
+    if (!toileCtx) return GABARITS[gabaritIdx].nom
+    const dernier = annulations[annulations.length - 1]
+    if (gabaritEntree && dernier === gabaritEntree) {
+      toileCtx.drawImage(gabaritEntree.snap, 0, 0)
+    } else {
+      gabaritEntree = { t: 'toile', snap: copieToile() }
+      noter(gabaritEntree)
+      gabaritIdx = 0
+    }
+    gabaritIdx = (gabaritIdx + 1) % GABARITS.length
+    dessinerCases(GABARITS[gabaritIdx].cases)
+    if (toileTex) toileTex.needsUpdate = true
+    sauverToile()
+    return GABARITS[gabaritIdx].nom
+  }
+
+  // Bulles : la prochaine visée sur la toile pose une bulle à cet endroit.
+  const BULLES = ['non', 'parole', 'pensée', 'cri']
+  let bulleIdx = 0
+
+  function bulle(sorte, cx, cy) {
+    const g = toileCtx
+    const rx = 170
+    const ry = 95
+    // La queue part vers le bas, du côté du centre de la planche (là où sont les personnages).
+    const versGauche = cx > TOILE_W / 2 ? -1 : 1
+    g.save()
+    g.fillStyle = '#FFFFFF'
+    g.strokeStyle = '#1A1A1A'
+    g.lineWidth = 5
+    g.lineJoin = 'round'
+    if (sorte === 'pensée') {
+      // Un nuage : des ronds autour d'une ellipse, puis trois petits ronds en guise de queue.
+      // Trait plus épais : le remplissage en recouvre la moitié intérieure.
+      g.lineWidth = 9
+      g.beginPath()
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2
+        g.moveTo(cx + Math.cos(a) * rx * 0.82 + 46, cy + Math.sin(a) * ry * 0.78)
+        g.arc(cx + Math.cos(a) * rx * 0.82, cy + Math.sin(a) * ry * 0.78, 46, 0, Math.PI * 2)
+      }
+      g.stroke()
+      g.fill()
+      g.beginPath(); g.ellipse(cx, cy, rx * 0.85, ry * 0.8, 0, 0, Math.PI * 2); g.fill()
+      ;[[0.55, 22], [0.85, 14], [1.1, 9]].forEach(([d, r]) => {
+        g.beginPath()
+        g.arc(cx + versGauche * rx * 0.5 * d, cy + ry + 30 + d * 50, r, 0, Math.PI * 2)
+        g.fill(); g.stroke()
+      })
+    } else if (sorte === 'cri') {
+      // Une étoile en éclats.
+      g.beginPath()
+      const n = 18
+      for (let k = 0; k <= n * 2; k++) {
+        const a = (k / (n * 2)) * Math.PI * 2
+        const f = k % 2 ? 0.72 : 1.08
+        const x = cx + Math.cos(a) * rx * f
+        const y = cy + Math.sin(a) * ry * f
+        if (k === 0) g.moveTo(x, y); else g.lineTo(x, y)
+      }
+      g.closePath()
+      g.fill(); g.stroke()
+    } else {
+      // Parole : une ellipse, puis une queue pointue qui en sort sans trait à la jonction.
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill(); g.stroke()
+      const a = Math.PI / 2 - versGauche * 0.55
+      const bord = (da) => [cx + Math.cos(a + da) * rx * 0.97, cy + Math.sin(a + da) * ry * 0.97]
+      const [ax, ay] = bord(-0.17)
+      const [bx, by] = bord(0.17)
+      g.beginPath()
+      g.moveTo(ax, ay)
+      g.lineTo(cx + versGauche * rx * 0.8, cy + ry + 85)
+      g.lineTo(bx, by)
+      g.fill(); g.stroke()
+    }
+    g.restore()
+    if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // Pose la bulle choisie au point visé, puis revient au dessin normal à l'encre noire.
+  function poserBulle(v) {
+    noter({ t: 'toile', snap: copieToile() })
+    bulle(BULLES[bulleIdx], Math.min(Math.max(v.x, 200), TOILE_W - 200), Math.min(Math.max(v.y, 120), TOILE_H - 220))
+    sauverToile()
+    bulleIdx = 0
+    choisirCouleur('#1A1A1A')
+    if (window.DESSIN.surBullePosee) window.DESSIN.surBullePosee()
+  }
+
+  // Le jour local (jamais toISOString : en France le soir, il donne le lendemain).
+  function jourLocal() {
+    const d = new Date()
+    const z = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`
+  }
+
+  // Enregistre la planche en image sur l'appareil (dans les téléchargements).
+  function enregistrerPlanche() {
+    if (!toileCanvas) return false
+    try {
+      const a = document.createElement('a')
+      a.download = `planche-${jourLocal()}.png`
+      a.href = toileCanvas.toDataURL('image/png')
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      return true
+    } catch (e) {
+      console.warn('[hub] planche non enregistrée', e)
+      return false
+    }
+  }
+
   AFRAME.registerComponent('trait-manette', {
     init() {
       this.trait = null
@@ -690,6 +845,7 @@
         // Toile : on dessine sur la surface.
         // (Pas avec « Air : oui », où l'on dessine dans l'air partout : la toile est alors inactive.)
         const v0 = modeAirOn ? null : visee(this.el)
+        if (v0 && toileCtx && bulleIdx > 0) { poserBulle(v0); return }
         if (v0 && toileCtx) {
           noter({ t: 'toile', snap: copieToile() })
           this.surToile = { dernier: null }
@@ -814,6 +970,15 @@
       modeAirOn = v === undefined ? !modeAirOn : !!v
       return modeAirOn
     },
+    casesSuivantes,
+    enregistrerPlanche,
+    // Bulle suivante : non -> parole -> pensée -> cri -> non. La prochaine visée la pose.
+    bulleSuivante() {
+      bulleIdx = (bulleIdx + 1) % BULLES.length
+      return BULLES[bulleIdx]
+    },
+    bulle() { return BULLES[bulleIdx] },
+    surBullePosee: null,
     // Efface toute la toile (fond sombre), et garde l'effacement dans l'historique.
     effacerToile() {
       if (!toileCtx) return false
