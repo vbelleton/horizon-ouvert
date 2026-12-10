@@ -394,7 +394,7 @@
     { id: 'entrainement', nom: 'Entraînement', sous: 'Répéter une situation', signe: '◈', actif: true, teinte: C.or },
     { id: 'patrimoine', nom: 'Patrimoine', sous: 'Voir ce que tu possèdes', signe: '◇', actif: true, teinte: C.cyan },
     { id: 'udemy', nom: 'Suivi Udemy', sous: 'Leçons suivies', signe: '▤', actif: true, teinte: C.or },
-    { id: 'dessin', nom: 'Dessiner', sous: 'Tracer dans l’air', signe: '✐', actif: true, teinte: C.cyan },
+    { id: 'dessin', nom: 'Atelier BD', sous: 'Cases, bulles, planche', signe: '✐', actif: true, teinte: C.cyan },
     { id: 'frise', nom: 'La frise', sous: 'L’histoire dans l’ordre', signe: '⧗', actif: true, teinte: C.or },
     { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true, teinte: C.cyan },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
@@ -1624,8 +1624,9 @@
 
   // ---- Salle de dessin -------------------------------------------------------------
   //
-  // On trace avec la gâchette de la manette (dessin.js). Deux boutons : changer de
-  // couleur, effacer. Rien n'est enregistré : les traits disparaissent à la fermeture.
+  // L'atelier BD : on dessine sur la toile avec la gâchette (dessin.js). Au-dessus de la
+  // toile, les gestes de la bande dessinée : tracer les cases, poser une bulle, enregistrer
+  // la planche en image. La toile reste dans ce navigateur d'une visite à l'autre.
 
   // ---- Import d'un fichier de l'appareil (atelier de dessin) -----------------------
   //
@@ -1692,20 +1693,191 @@
     }
   }
 
-  // Une seule note, sous le bouton Importer, pour dire pourquoi l'import n'a pas eu lieu.
+  // Une seule note, d'une ligne, entre le titre et les boutons de la BD : elle dit ce qui
+  // vient de se passer (bulle posée, planche enregistrée, import refusé).
+  DESSINS.note = (ctx, W, H, d) => {
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = C.or
+    // Une seule ligne : la police rétrécit si le message est long.
+    let taille = H * 0.46
+    ctx.font = `${taille}px ${SANS}`
+    const largeur = ctx.measureText(d.texte || '').width
+    if (largeur > W * 0.96) { taille *= (W * 0.96) / largeur; ctx.font = `${taille}px ${SANS}` }
+    ctx.fillText(d.texte || '', W / 2, H / 2)
+  }
+  // Clavier du casque (atelier BD) : AZERTY, en capitales, pour le texte des bulles.
+  // Les touches sont des rectangles en fractions de la plaque ; le même calcul sert
+  // à les dessiner et à savoir laquelle le rayon a touchée.
+  const RANGS_CLAVIER = [
+    'AZERTYUIOP'.split(''),
+    'QSDFGHJKLM'.split(''),
+    'WXCVBNÉÈÀÇ'.split(''),
+    ["'", ',', '.', '?', '!', '-', '…', '⌫'],
+    ['Fermer', ' '],
+  ]
+  function touchesClavier() {
+    const t = []
+    const haut = 0.2
+    const hRang = (1 - haut - 0.03) / RANGS_CLAVIER.length
+    RANGS_CLAVIER.forEach((rang, r) => {
+      const y = haut + r * hRang
+      if (r === 4) {
+        t.push({ k: 'Fermer', x: 0.03, y, w: 0.22, h: hRang * 0.86 })
+        t.push({ k: ' ', x: 0.28, y, w: 0.69, h: hRang * 0.86 })
+        return
+      }
+      const w = 0.94 / 10
+      const x0 = 0.03 + (10 - rang.length) * w / 2
+      rang.forEach((k, i) => t.push({ k, x: x0 + i * w, y, w: w * 0.9, h: hRang * 0.86 }))
+    })
+    return t
+  }
+  DESSINS.clavier = (ctx, W, H, d) => {
+    verre(ctx, 2, 2, W - 4, H - 4, H * 0.05, { accent: C.or })
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.font = `600 ${H * 0.09}px ${SANS}`
+    ctx.fillStyle = d.texte ? C.texte : C.doux
+    const ligne = d.texte ? d.texte + '▏' : 'Tape ta réplique, puis vise la bulle et appuie.'
+    let aff = ligne
+    while (ctx.measureText(aff).width > W * 0.92 && aff.length > 4) aff = '…' + aff.slice(2)
+    ctx.fillText(aff, W * 0.04, H * 0.1)
+    ctx.textAlign = 'center'
+    touchesClavier().forEach((t) => {
+      rect(ctx, t.x * W, t.y * H, t.w * W, t.h * H, H * 0.025, 'rgba(234,240,250,0.08)', 'rgba(79,209,255,0.35)')
+      ctx.fillStyle = t.k === 'Fermer' ? C.doux : C.texte
+      ctx.font = `500 ${H * (t.k.length > 1 ? 0.06 : 0.075)}px ${SANS}`
+      ctx.fillText(t.k === ' ' ? 'espace' : t.k, (t.x + t.w / 2) * W, (t.y + t.h / 2) * H + 1)
+    })
+  }
+  // La touche visée : par le point du clic, ou à défaut par le rayon d'une manette.
+  function toucheVisee(el, ev) {
+    let uv = ev && ev.detail && ev.detail.intersection && ev.detail.intersection.uv
+    if (!uv) {
+      document.querySelectorAll('[laser-controls]').forEach((m) => {
+        const r = m.components.raycaster
+        const i = r && r.getIntersection && r.getIntersection(el)
+        if (!uv && i && i.uv) uv = i.uv
+      })
+    }
+    if (!uv) return null
+    const x = uv.x
+    const y = 1 - uv.y
+    const t = touchesClavier().find((k) => x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h)
+    return t ? t.k : null
+  }
+
+  // Le carnet de l'atelier : la leçon, ce qu'elle explique, et l'exercice à faire.
+  DESSINS.lecon = (ctx, W, H, d) => {
+    verre(ctx, 2, 2, W - 4, H - 4, H * 0.04, { accent: C.or })
+    const m = W * 0.07
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.045}px ${SANS}`
+    ctx.fillText('CARNET DE L’ATELIER', m, H * 0.1)
+    ctx.fillStyle = C.texte
+    ctx.font = `300 ${H * 0.085}px ${SERIF}`
+    ctx.fillText(d.t || '', m, H * 0.21)
+    ctx.fillStyle = C.clair
+    ctx.font = `${H * 0.05}px ${SANS}`
+    const y = paragraphe(ctx, d.l || '', m, H * 0.31, W - 2 * m, H * 0.068, 6)
+    ctx.fillStyle = C.cyan
+    ctx.font = `600 ${H * 0.045}px ${SANS}`
+    ctx.fillText('ESSAIE', m, y + H * 0.05)
+    ctx.fillStyle = C.texte
+    ctx.font = `${H * 0.05}px ${SANS}`
+    paragraphe(ctx, d.e || '', m, y + H * 0.13, W - 2 * m, H * 0.068, 4)
+    ctx.fillStyle = C.doux
+    ctx.font = `${H * 0.038}px ${SANS}`
+    ctx.fillText('Appuie pour une autre leçon.', m, H * 0.94)
+  }
+
   let note = null
   function avertir(salle, texte) {
-    if (!note) note = plaque(salle, { w: 1.6, h: 0.3, dessin: 'texte', position: '0 0.12 -2.0', donnees: { titre: '', texte: '' } })
+    if (!note) note = plaque(salle, { w: 2.6, h: 0.16, dessin: 'note', position: '0 2.86 -2.55', donnees: { texte: '' } })
     maj(note, { texte })
   }
 
   function construireDessin() {
     const s = nouvelleSalle('dessin')
-    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.2 -3.4', donnees: { titre: 'Dessiner', texte: 'Vise la toile et appuie sur la gâchette. Prends une couleur à droite.' } })
+    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.6 -3.4', donnees: { titre: 'Atelier BD', texte: 'Trace les cases, dessine, pose une bulle, puis emporte ta planche. Une leçon t’attend à ta gauche.' } })
     // La toile 2D au centre : rien devant elle. La palette est à droite.
     window.DESSIN.toile(s)
     window.DESSIN.palette(s)
     window.DESSIN.planche(s)
+
+    // Au-dessus de la toile : les gestes de la BD, dans l'ordre où on les fait.
+    // Les libellés restent courts ; ce qui vient de se passer s'écrit dans la note.
+    const H = (x) => `${x} 2.62 -2.55`
+    const B = { w: 0.56, h: 0.22, dessin: 'bouton' }
+    const NOMS_BULLES = { parole: 'Parole', 'pensée': 'Pensée', cri: 'Cri' }
+    plaque(s, { ...B, donnees: { texte: 'Cases' }, position: H(-1.24), clic: () => avertir(s, 'Cases : ' + window.DESSIN.casesSuivantes() + '. Appuie encore pour un autre découpage.') })
+    const bulle = plaque(s, { ...B, donnees: { texte: 'Bulle' }, position: H(-0.62), clic: () => {
+      const b = window.DESSIN.bulleSuivante()
+      maj(bulle, { texte: NOMS_BULLES[b] || 'Bulle', plein: b !== 'non' })
+      avertir(s, b === 'non' ? '' : 'Bulle « ' + NOMS_BULLES[b] + ' » : vise la toile et appuie. Appuie encore sur le bouton pour une autre forme.')
+    } })
+    window.DESSIN.surBullePosee = () => {
+      maj(bulle, { texte: 'Bulle', plein: false })
+      avertir(s, 'Bulle posée. L’encre passe au noir : écris dedans, ou utilise Texte sur ordinateur.')
+    }
+    // Le clavier du casque : posé bas, comme sur un pupitre, le temps d'écrire une réplique.
+    const clavier = plaque(s, { w: 1.5, h: 0.62, dessin: 'clavier', donnees: { texte: '' }, position: '0 0.82 -1.65', rotation: '-40 0 0', clic: (ev) => {
+      const k = toucheVisee(clavier, ev)
+      if (!k) return
+      if (k === 'Fermer') { window.DESSIN.fermerTexte(); return }
+      maj(clavier, { texte: window.DESSIN.taper(k) })
+    } })
+    const montrerClavier = (oui) => {
+      clavier.setAttribute('visible', oui)
+      clavier.dataset.clic = oui ? '1' : '0'
+      rafraichirCliquables()
+    }
+    montrerClavier(false)
+    window.DESSIN.surTexteFini = () => { maj(clavier, { texte: '' }); montrerClavier(false) }
+    plaque(s, { ...B, donnees: { texte: 'Texte' }, position: H(0), clic: () => {
+      if (window.DESSIN.texte() === 'casque') {
+        maj(clavier, { texte: window.DESSIN.texteTape() })
+        montrerClavier(true)
+        avertir(s, 'Tape ta réplique sur le clavier, puis vise la bulle et appuie.')
+      } else {
+        avertir(s, 'Tape ton texte en haut de l’écran, puis clique dans la bulle.')
+      }
+    } })
+    const NOMS_OUTILS = { pinceau: 'Pinceau', gomme: 'Gomme', remplir: 'Remplir' }
+    const AIDE_OUTILS = {
+      pinceau: '',
+      gomme: 'Gomme : elle peint la couleur du fond. Prends une couleur pour revenir au pinceau.',
+      remplir: 'Remplir : vise une zone fermée (une case, un vêtement) et appuie. La couleur vient de la palette.',
+    }
+    const outilB = plaque(s, { ...B, donnees: { texte: 'Pinceau' }, position: H(0.62), clic: () => {
+      const o = window.DESSIN.outilSuivant()
+      maj(outilB, { texte: NOMS_OUTILS[o], plein: o !== 'pinceau' })
+      avertir(s, AIDE_OUTILS[o])
+    } })
+    window.DESSIN.surEtat = () => {
+      const o = window.DESSIN.outil()
+      maj(outilB, { texte: NOMS_OUTILS[o], plein: o !== 'pinceau' })
+    }
+    plaque(s, { ...B, donnees: { texte: '↓ Emporter', plein: true }, position: H(1.24), clic: () => {
+      window.DESSIN.enregistrerPlanche().then((n) => avertir(s, n > 1
+        ? `Ton histoire (${n} planches) est dans tes téléchargements. C’est assez pour aujourd’hui.`
+        : n === 1 ? 'Planche enregistrée dans tes téléchargements. C’est assez pour aujourd’hui.'
+          : 'La planche n’a pas pu être enregistrée sur cet appareil.'))
+    } })
+
+    // À gauche, tourné vers la personne : le carnet, une leçon par jour (la suivante d'un appui).
+    const lecons = window.LECONS_BD || []
+    if (lecons.length) {
+      const maintenant = new Date()
+      let k = Math.floor((maintenant.getTime() - maintenant.getTimezoneOffset() * 60000) / 86400000) % lecons.length
+      const carnet = plaque(s, { w: 1.6, h: 1.6, dessin: 'lecon', donnees: lecons[k], position: '-2.5 1.75 -0.9', rotation: '0 70 0', clic: () => {
+        k = (k + 1) % lecons.length
+        maj(carnet, lecons[k])
+      } })
+    }
 
     // Colonne de gauche : les outils de la toile.
     const G = (y) => `-1.9 ${y} -2.4`
@@ -1727,9 +1899,20 @@
     const voir = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: D(0.66), rotation: rotD, clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: D(0.34), rotation: rotD, clic: () => window.DESSIN.effacer() })
 
-    // Sous la toile : l'atelier de police (deux boutons au centre, loin des colonnes).
-    const police = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police : arrêt' }, position: '-0.6 0.62 -2.3', rotation: '-20 0 0', clic: () => maj(police, { texte: window.DESSIN.policeSuivante() }) })
-    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Aperçu' }, position: '0.6 0.62 -2.3', rotation: '-20 0 0', clic: () => window.DESSIN.apercu() })
+    // Sous la toile : les planches de l'histoire, puis l'atelier de police.
+    const bas = (x) => `${x} 0.62 -2.3`
+    const rotBas = '-20 0 0'
+    const libellePage = (n) => `${n} / ${window.DESSIN.PLANCHES_MAX}`
+    const numero = plaque(s, { w: 0.58, h: 0.24, dessin: 'bouton', donnees: { texte: libellePage(window.DESSIN.page(0)) }, position: bas(-0.66), rotation: rotBas })
+    const tourner = (sens) => maj(numero, { texte: libellePage(window.DESSIN.page(sens)) })
+    plaque(s, { w: 0.26, h: 0.24, dessin: 'bouton', donnees: { texte: '◀' }, position: bas(-1.1), rotation: rotBas, clic: () => tourner(-1) })
+    plaque(s, { w: 0.26, h: 0.24, dessin: 'bouton', donnees: { texte: '▶' }, position: bas(-0.22), rotation: rotBas, clic: () => tourner(1) })
+    const police = plaque(s, { w: 0.52, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police' }, position: bas(0.3), rotation: rotBas, clic: () => {
+      const t = window.DESSIN.policeSuivante()
+      maj(police, { texte: t === 'Police : arrêt' ? 'Police' : t })
+      if (t !== 'Police : arrêt') avertir(s, 'Dessine la lettre sur la planche. Ton écriture servira au texte des bulles.')
+    } })
+    plaque(s, { w: 0.52, h: 0.24, dessin: 'bouton', donnees: { texte: 'Aperçu' }, position: bas(0.86), rotation: rotBas, clic: () => window.DESSIN.apercu() })
 
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.5 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
     // Les deux manettes savent tracer, et on retrouve les traits de la dernière visite.
@@ -2083,7 +2266,11 @@
       ;['menudown', 'xbuttondown', 'ybuttondown'].forEach((nom) => main.addEventListener(nom, recentrer))
     })
     // Sur ordinateur, pour essayer sans casque.
-    window.addEventListener('keydown', (ev) => { if (ev.key === 'r' || ev.key === 'R') recentrer() })
+    window.addEventListener('keydown', (ev) => {
+      // Pas pendant qu'on tape un texte (bulle, mot).
+      if (ev.target && /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return
+      if (ev.key === 'r' || ev.key === 'R') recentrer()
+    })
   }
 
   const voile = document.getElementById('voile')
