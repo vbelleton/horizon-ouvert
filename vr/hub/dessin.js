@@ -715,9 +715,16 @@
   // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
   const HISTORIQUE_MAX = 30
   const annulations = []
+  // Chaque annulation de la toile garde une copie entière (1600 × 1000, environ 6 Mo) :
+  // on n'en garde que 10, pour ne pas épuiser la mémoire du casque.
+  const COPIES_TOILE_MAX = 10
   function noter(entree) {
     annulations.push(entree)
     if (annulations.length > HISTORIQUE_MAX) annulations.shift()
+    let copies = annulations.filter((a) => a.t === 'toile').length
+    for (let i = 0; copies > COPIES_TOILE_MAX && i < annulations.length; i++) {
+      if (annulations[i].t === 'toile') { annulations.splice(i, 1); copies--; i-- }
+    }
   }
 
   // ---- Atelier BD ---------------------------------------------------------------

@@ -1768,6 +1768,32 @@
     return t ? t.k : null
   }
 
+  // Le carnet de l'atelier : la leçon, ce qu'elle explique, et l'exercice à faire.
+  DESSINS.lecon = (ctx, W, H, d) => {
+    verre(ctx, 2, 2, W - 4, H - 4, H * 0.04, { accent: C.or })
+    const m = W * 0.07
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.045}px ${SANS}`
+    ctx.fillText('CARNET DE L’ATELIER', m, H * 0.1)
+    ctx.fillStyle = C.texte
+    ctx.font = `300 ${H * 0.085}px ${SERIF}`
+    ctx.fillText(d.t || '', m, H * 0.21)
+    ctx.fillStyle = C.clair
+    ctx.font = `${H * 0.05}px ${SANS}`
+    const y = paragraphe(ctx, d.l || '', m, H * 0.31, W - 2 * m, H * 0.068, 6)
+    ctx.fillStyle = C.cyan
+    ctx.font = `600 ${H * 0.045}px ${SANS}`
+    ctx.fillText('ESSAIE', m, y + H * 0.05)
+    ctx.fillStyle = C.texte
+    ctx.font = `${H * 0.05}px ${SANS}`
+    paragraphe(ctx, d.e || '', m, y + H * 0.13, W - 2 * m, H * 0.068, 4)
+    ctx.fillStyle = C.doux
+    ctx.font = `${H * 0.038}px ${SANS}`
+    ctx.fillText('Appuie pour une autre leçon.', m, H * 0.94)
+  }
+
   let note = null
   function avertir(salle, texte) {
     if (!note) note = plaque(salle, { w: 2.6, h: 0.16, dessin: 'note', position: '0 2.86 -2.55', donnees: { texte: '' } })
@@ -1776,7 +1802,7 @@
 
   function construireDessin() {
     const s = nouvelleSalle('dessin')
-    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.6 -3.4', donnees: { titre: 'Atelier BD', texte: 'Trace les cases, dessine à la gâchette, pose une bulle, puis emporte ta planche.' } })
+    plaque(s, { w: 2.6, h: 0.8, dessin: 'texte', position: '0 3.6 -3.4', donnees: { titre: 'Atelier BD', texte: 'Trace les cases, dessine, pose une bulle, puis emporte ta planche. Une leçon t’attend à ta gauche.' } })
     // La toile 2D au centre : rien devant elle. La palette est à droite.
     window.DESSIN.toile(s)
     window.DESSIN.palette(s)
@@ -1841,6 +1867,17 @@
         : n === 1 ? 'Planche enregistrée dans tes téléchargements. C’est assez pour aujourd’hui.'
           : 'La planche n’a pas pu être enregistrée sur cet appareil.'))
     } })
+
+    // À gauche, tourné vers la personne : le carnet, une leçon par jour (la suivante d'un appui).
+    const lecons = window.LECONS_BD || []
+    if (lecons.length) {
+      const maintenant = new Date()
+      let k = Math.floor((maintenant.getTime() - maintenant.getTimezoneOffset() * 60000) / 86400000) % lecons.length
+      const carnet = plaque(s, { w: 1.6, h: 1.6, dessin: 'lecon', donnees: lecons[k], position: '-2.5 1.75 -0.9', rotation: '0 70 0', clic: () => {
+        k = (k + 1) % lecons.length
+        maj(carnet, lecons[k])
+      } })
+    }
 
     // Colonne de gauche : les outils de la toile.
     const G = (y) => `-1.9 ${y} -2.4`
