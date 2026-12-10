@@ -489,19 +489,33 @@
   let couleurToile = '#EAF0FA'
   let curseur = null
 
-  function creerToileCanvas() {
-    toileCanvas = document.createElement('canvas')
-    toileCanvas.width = TOILE_W
-    toileCanvas.height = TOILE_H
-    toileCtx = toileCanvas.getContext('2d')
-    try { if (localStorage.getItem(FOND_CLE) === 'papier') fondToile = 'papier' } catch (e) { /* stockage indisponible */ }
+  // Plusieurs planches pour raconter une histoire. La première garde l'ancienne clé,
+  // pour retrouver la toile d'avant ; les suivantes ont la leur.
+  const PLANCHES_MAX = 6
+  const PAGE_CLE = 'horizon-ouvert.toile.page.v1'
+  let page = 0
+  const clePage = (n) => (n === 0 ? TOILE_CLE : TOILE_CLE + '.p' + (n + 1))
+
+  // Peint le fond, puis la planche n enregistrée s'il y en a une.
+  function chargerPage(n) {
+    page = n
+    toileLisible = true
     toileCtx.fillStyle = FONDS[fondToile]
     toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
+    if (toileTex) toileTex.needsUpdate = true
     try {
-      const brut = localStorage.getItem(TOILE_CLE)
+      const brut = localStorage.getItem(clePage(n))
       if (brut) {
+        // Tant que l'image n'est pas posée, on n'enregistre rien par-dessus.
+        toileLisible = false
         const img = new Image()
-        img.onload = () => { toileCtx.drawImage(img, 0, 0, TOILE_W, TOILE_H); if (toileTex) toileTex.needsUpdate = true }
+        img.onload = () => {
+          if (page !== n) return
+          toileCtx.drawImage(img, 0, 0, TOILE_W, TOILE_H)
+          toileLisible = true
+          if (toileTex) toileTex.needsUpdate = true
+        }
+        img.onerror = () => console.warn('[hub] planche illisible, elle ne sera pas modifiée', n + 1)
         img.src = brut
       }
     } catch (e) {
@@ -510,9 +524,39 @@
     }
   }
 
+  function creerToileCanvas() {
+    toileCanvas = document.createElement('canvas')
+    toileCanvas.width = TOILE_W
+    toileCanvas.height = TOILE_H
+    toileCtx = toileCanvas.getContext('2d')
+    let n = 0
+    try {
+      if (localStorage.getItem(FOND_CLE) === 'papier') fondToile = 'papier'
+      n = Math.min(Math.max(parseInt(localStorage.getItem(PAGE_CLE), 10) || 0, 0), PLANCHES_MAX - 1)
+    } catch (e) { /* stockage indisponible */ }
+    chargerPage(n)
+    chargerPolicesBD()
+  }
+
+  // Enregistre la planche courante. Renvoie false si elle n'a pas pu l'être (stockage plein).
   function sauverToile() {
-    if (!toileLisible) return
-    try { localStorage.setItem(TOILE_CLE, toileCanvas.toDataURL('image/jpeg', 0.85)) } catch (e) { /* stockage plein ou indisponible */ }
+    if (!toileLisible) return false
+    try { localStorage.setItem(clePage(page), toileCanvas.toDataURL('image/jpeg', 0.85)); return true } catch (e) { return false }
+  }
+
+  // Passe à une autre planche (sens = +1 ou -1). L'historique d'annulation de la toile
+  // appartient à la planche quittée : on l'oublie.
+  function changerPage(sens) {
+    if (!toileCtx) return page
+    const n = page + sens
+    if (n < 0 || n >= PLANCHES_MAX) return page
+    sauverToile()
+    for (let i = annulations.length - 1; i >= 0; i--) if (annulations[i].t === 'toile') annulations.splice(i, 1)
+    gabaritEntree = null
+    bullesPosees = []
+    chargerPage(n)
+    try { localStorage.setItem(PAGE_CLE, String(n)) } catch (e) { /* stockage indisponible */ }
+    return page
   }
 
   // Le point visé sur la toile, en pixels de la toile (ou null).
@@ -562,9 +606,17 @@
     curseur.position.set(local.x, local.y, local.z + 0.02)
     // Au moins 1,4 cm de rayon, sinon la pointe disparaît à cette distance.
     curseur.scale.setScalar(Math.max((actif.px / 2) * (2.4 / TOILE_W), 0.014))
-    curseur.material.color.set(couleurToile)
+    curseur.material.color.set(gommeOn ? '#FFD166' : couleurToile)
     curseur.visible = true
   }
+
+  // La gomme peint la couleur du fond, plus large que le pinceau.
+  // Outil de la toile : pinceau, gomme ou remplir (pot de peinture).
+  const OUTILS_TOILE = ['pinceau', 'gomme', 'remplir']
+  let outil = 'pinceau'
+  let gommeOn = false
+  const encreTrait = () => (gommeOn ? FONDS[fondToile] : couleurToile)
+  const tailleTrait = () => (gommeOn ? PINCEAUX_PX[tailleIdx] * 2.5 + 12 : PINCEAUX_PX[tailleIdx])
 
   // La palette : toute la teinte, avec clair et foncé. Un clic prend la couleur visée.
   let palettePixels = null
@@ -613,6 +665,9 @@
   let pastille = null
   function choisirCouleur(c) {
     couleurToile = c
+    // Prendre une couleur, c'est reprendre le pinceau (le pot de peinture garde la sienne).
+    if (outil === 'gomme') { outil = 'pinceau'; gommeOn = false }
+    if (window.DESSIN && window.DESSIN.surEtat) window.DESSIN.surEtat()
     if (pastille) pastille.setAttribute('material', 'color', c)
   }
 
@@ -660,9 +715,421 @@
   // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
   const HISTORIQUE_MAX = 30
   const annulations = []
+  // Chaque annulation de la toile garde une copie entière (1600 × 1000, environ 6 Mo) :
+  // on n'en garde que 10, pour ne pas épuiser la mémoire du casque.
+  const COPIES_TOILE_MAX = 10
   function noter(entree) {
     annulations.push(entree)
     if (annulations.length > HISTORIQUE_MAX) annulations.shift()
+    let copies = annulations.filter((a) => a.t === 'toile').length
+    for (let i = 0; copies > COPIES_TOILE_MAX && i < annulations.length; i++) {
+      if (annulations[i].t === 'toile') { annulations.splice(i, 1); copies--; i-- }
+    }
+  }
+
+  // ---- Atelier BD ---------------------------------------------------------------
+  // Trois gestes de bande dessinée sur la toile : tracer les cases, poser une bulle,
+  // enregistrer la planche en image pour l'emporter.
+
+  // L'encre de la BD : noire sur papier, claire sur fond sombre.
+  function encre() { return fondToile === 'papier' ? '#1A1A1A' : '#EAF0FA' }
+
+  // Gabarits de cases, en fractions de la zone utile : [x, y, largeur, hauteur].
+  const GABARITS = [
+    { nom: 'aucune', cases: [] },
+    { nom: '3 en bande', cases: [[0, 0, 1 / 3, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 1 / 3, 1]] },
+    { nom: '4', cases: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+    { nom: '6', cases: [0, 1, 2].flatMap((c) => [[c / 3, 0, 1 / 3, 0.5], [c / 3, 0.5, 1 / 3, 0.5]]) },
+    { nom: '1 grande + 2', cases: [[0, 0, 0.6, 1], [0.6, 0, 0.4, 0.5], [0.6, 0.5, 0.4, 0.5]] },
+  ]
+  const MARGE = 44
+  const GOUTTIERE = 28
+  let gabaritIdx = 0
+  let gabaritEntree = null
+
+  function dessinerCases(cases) {
+    const g = toileCtx
+    const W = TOILE_W - 2 * MARGE
+    const H = TOILE_H - 2 * MARGE
+    g.save()
+    g.strokeStyle = encre()
+    g.lineWidth = 6
+    g.lineJoin = 'miter'
+    cases.forEach(([x, y, w, h]) => {
+      // La gouttière se partage entre deux cases voisines ; rien sur le bord de la planche.
+      const x0 = MARGE + x * W + (x > 0 ? GOUTTIERE / 2 : 0)
+      const y0 = MARGE + y * H + (y > 0 ? GOUTTIERE / 2 : 0)
+      const x1 = MARGE + (x + w) * W - (x + w < 0.999 ? GOUTTIERE / 2 : 0)
+      const y1 = MARGE + (y + h) * H - (y + h < 0.999 ? GOUTTIERE / 2 : 0)
+      g.strokeRect(x0, y0, x1 - x0, y1 - y0)
+    })
+    g.restore()
+  }
+
+  // Passe au gabarit suivant. Tant qu'on n'a rien dessiné depuis, le gabarit précédent
+  // est retiré d'abord : on fait défiler les choix sans les empiler.
+  function casesSuivantes() {
+    if (!toileCtx) return GABARITS[gabaritIdx].nom
+    const dernier = annulations[annulations.length - 1]
+    if (gabaritEntree && dernier === gabaritEntree) {
+      toileCtx.drawImage(gabaritEntree.snap, 0, 0)
+    } else {
+      gabaritEntree = { t: 'toile', snap: copieToile() }
+      noter(gabaritEntree)
+      gabaritIdx = 0
+    }
+    gabaritIdx = (gabaritIdx + 1) % GABARITS.length
+    dessinerCases(GABARITS[gabaritIdx].cases)
+    if (toileTex) toileTex.needsUpdate = true
+    sauverToile()
+    return GABARITS[gabaritIdx].nom
+  }
+
+  // Bulles : la prochaine visée sur la toile pose une bulle à cet endroit.
+  const BULLES = ['non', 'parole', 'pensée', 'cri']
+  let bulleIdx = 0
+
+  function bulle(sorte, cx, cy) {
+    const g = toileCtx
+    const rx = 170
+    const ry = 95
+    // La queue part vers le bas, du côté du centre de la planche (là où sont les personnages).
+    const versGauche = cx > TOILE_W / 2 ? -1 : 1
+    g.save()
+    g.fillStyle = '#FFFFFF'
+    // Contour noir franc : il arrête le pot de peinture, même sur le fond sombre.
+    g.strokeStyle = '#000000'
+    g.lineWidth = 5
+    g.lineJoin = 'round'
+    if (sorte === 'pensée') {
+      // Un nuage : des ronds autour d'une ellipse, puis trois petits ronds en guise de queue.
+      // Trait plus épais : le remplissage en recouvre la moitié intérieure.
+      g.lineWidth = 9
+      g.beginPath()
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2
+        g.moveTo(cx + Math.cos(a) * rx * 0.82 + 46, cy + Math.sin(a) * ry * 0.78)
+        g.arc(cx + Math.cos(a) * rx * 0.82, cy + Math.sin(a) * ry * 0.78, 46, 0, Math.PI * 2)
+      }
+      g.stroke()
+      g.fill()
+      g.beginPath(); g.ellipse(cx, cy, rx * 0.85, ry * 0.8, 0, 0, Math.PI * 2); g.fill()
+      ;[[0.55, 22], [0.85, 14], [1.1, 9]].forEach(([d, r]) => {
+        g.beginPath()
+        g.arc(cx + versGauche * rx * 0.5 * d, cy + ry + 30 + d * 50, r, 0, Math.PI * 2)
+        g.fill(); g.stroke()
+      })
+    } else if (sorte === 'cri') {
+      // Une étoile en éclats.
+      g.beginPath()
+      const n = 18
+      for (let k = 0; k <= n * 2; k++) {
+        const a = (k / (n * 2)) * Math.PI * 2
+        const f = k % 2 ? 0.72 : 1.08
+        const x = cx + Math.cos(a) * rx * f
+        const y = cy + Math.sin(a) * ry * f
+        if (k === 0) g.moveTo(x, y); else g.lineTo(x, y)
+      }
+      g.closePath()
+      g.fill(); g.stroke()
+    } else {
+      // Parole : une ellipse, puis une queue pointue qui en sort sans trait à la jonction.
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill(); g.stroke()
+      const a = Math.PI / 2 - versGauche * 0.55
+      const bord = (da) => [cx + Math.cos(a + da) * rx * 0.97, cy + Math.sin(a + da) * ry * 0.97]
+      const [ax, ay] = bord(-0.17)
+      const [bx, by] = bord(0.17)
+      g.beginPath()
+      g.moveTo(ax, ay)
+      g.lineTo(cx + versGauche * rx * 0.8, cy + ry + 85)
+      g.lineTo(bx, by)
+      g.fill(); g.stroke()
+    }
+    g.restore()
+    if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // Pose la bulle choisie au point visé, puis revient au dessin normal à l'encre noire.
+  function poserBulle(v) {
+    noter({ t: 'toile', snap: copieToile() })
+    const cx = Math.min(Math.max(v.x, 200), TOILE_W - 200)
+    const cy = Math.min(Math.max(v.y, 120), TOILE_H - 220)
+    bullesPosees.push({ x: cx, y: cy, sorte: BULLES[bulleIdx] })
+    bulle(BULLES[bulleIdx], cx, cy)
+    sauverToile()
+    bulleIdx = 0
+    choisirCouleur('#1A1A1A')
+    if (window.DESSIN.surBullePosee) window.DESSIN.surBullePosee()
+  }
+
+  // Le jour local (jamais toISOString : en France le soir, il donne le lendemain).
+  function jourLocal() {
+    const d = new Date()
+    const z = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`
+  }
+
+  // Encrage : une fois le trait fini, on le redessine comme à la plume, épais au milieu,
+  // effilé aux deux bouts (perfect-freehand, MIT). La gomme reste un trait rond.
+  function encrer(e) {
+    const pf = window.PerfectFreehand
+    if (!pf || e.gomme || !e.entree || annulations[annulations.length - 1] !== e.entree) return
+    const morceaux = e.morceaux.filter((m) => m.length >= 3)
+    if (!morceaux.length || morceaux.length !== e.morceaux.length) return
+    toileCtx.drawImage(e.entree.snap, 0, 0)
+    toileCtx.fillStyle = e.encre
+    morceaux.forEach((m) => {
+      const contour = pf.getStroke(m, {
+        size: e.px * 1.5 + 2, thinning: 0.55, smoothing: 0.6, streamline: 0.45,
+        simulatePressure: true, start: { taper: e.px * 4 }, end: { taper: e.px * 4 },
+      })
+      if (contour.length < 3) return
+      toileCtx.beginPath()
+      toileCtx.moveTo(contour[0][0], contour[0][1])
+      for (let k = 1; k < contour.length; k++) toileCtx.lineTo(contour[k][0], contour[k][1])
+      toileCtx.closePath()
+      toileCtx.fill()
+    })
+    if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // ---- Texte des bulles ----
+  // Sur ordinateur, on tape le texte, puis on vise la toile : il s'y écrit en capitales,
+  // comme un lettrage de BD. Si toutes ses lettres ont été dessinées dans l'atelier de
+  // police, c'est ta propre écriture qui sert. Sinon Comic Neue (ou Bangers pour un cri),
+  // deux polices libres (OFL), servies avec le Hub.
+  let champTexte = null
+  // Les bulles posées sur la planche courante : un texte visé près de l'une d'elles s'y
+  // centre, et prend sa voix (Bangers pour un cri).
+  let bullesPosees = []
+  function bulleProche(v) {
+    let meilleure = null
+    bullesPosees.forEach((b) => {
+      const d = Math.hypot((v.x - b.x) / 190, (v.y - b.y) / 125)
+      if (d <= 1 && (!meilleure || d < meilleure.d)) meilleure = { ...b, d }
+    })
+    return meilleure
+  }
+  // Au casque, le texte vient du clavier de la salle (texteCasque) ; sur ordinateur, du champ.
+  let texteCasque = ''
+  const champOuvert = () => !!(champTexte && champTexte.style.display !== 'none')
+  const texteSource = () => (champOuvert() ? champTexte.value : texteCasque)
+  const texteArme = () => !!texteSource().trim()
+
+  function ouvrirTexte() {
+    if (!champTexte) {
+      champTexte = document.createElement('input')
+      champTexte.type = 'text'
+      champTexte.placeholder = 'Texte de la bulle, puis vise la toile'
+      champTexte.maxLength = 120
+      Object.assign(champTexte.style, {
+        position: 'fixed', left: '50%', transform: 'translateX(-50%)', top: '12px', zIndex: '10', width: '420px',
+        font: '18px Inter, system-ui, sans-serif', padding: '8px 12px', borderRadius: '10px',
+        background: 'rgba(18,26,50,0.92)', color: '#EAF0FA', border: '1px solid rgba(255,209,102,0.7)',
+      })
+      champTexte.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fermerTexte() })
+      document.body.appendChild(champTexte)
+    }
+    champTexte.style.display = 'block'
+    champTexte.focus()
+  }
+  // Les polices du lettrage se chargent dès l'ouverture de l'atelier (ordinateur et casque).
+  function chargerPolicesBD() {
+    if (!document.fonts || !document.fonts.load) return
+    document.fonts.load('700 40px "Comic Neue"').catch(() => {})
+    document.fonts.load('40px Bangers').catch(() => {})
+  }
+  function fermerTexte() {
+    texteCasque = ''
+    if (champTexte) { champTexte.value = ''; champTexte.style.display = 'none' }
+    if (window.DESSIN && window.DESSIN.surTexteFini) window.DESSIN.surTexteFini()
+  }
+
+  // Une lettre de ta police : ses morceaux, mis à l'échelle (cap = hauteur des capitales en px).
+  function lettrePerso(ch, cap) {
+    const pieces = glyphes2[ch]
+    if (!pieces || !pieces.length) return null
+    let minX = Infinity, maxX = -Infinity
+    pieces.forEach((pts) => { for (let k = 0; k < pts.length; k += 3) { minX = Math.min(minX, pts[k]); maxX = Math.max(maxX, pts[k]) } })
+    const ech = cap / HAUTEUR_CAP
+    return { pieces, minX, ech, largeur: Math.max(maxX - minX, 0.05) * ech }
+  }
+
+  // Coupe le texte en lignes d'au plus « max » pixels.
+  function couperLignes(mots, mesurer, max) {
+    const lignes = []
+    let ligne = ''
+    mots.forEach((m) => {
+      const essai = ligne ? ligne + ' ' + m : m
+      if (ligne && mesurer(essai) > max) { lignes.push(ligne); ligne = m } else ligne = essai
+    })
+    if (ligne) lignes.push(ligne)
+    return lignes
+  }
+
+  function poserTexte(v) {
+    // Espace insécable avant ? ! : ; pour ne jamais laisser la ponctuation seule en début de ligne.
+    const texte = texteSource().trim().toUpperCase().replace(/\s+/g, ' ').replace(/ ([?!:;])/g, '\u00A0$1')
+    noter({ t: 'toile', snap: copieToile() })
+    const proche = bulleProche(v)
+    if (proche) v = { x: proche.x, y: proche.y }
+    const g = toileCtx
+    const cap = 28
+    const inter = cap * 1.55
+    const max = proche && proche.sorte === 'cri' ? 230 : 260
+    const mots = texte.split(' ')
+    const perso = texte.replace(/[\s\u00A0.,!?:;'’-]/g, '').split('').every((ch) => lettrePerso(ch, cap))
+    g.save()
+    // Dans une bulle, le texte est toujours noir ; ailleurs (un récitatif), à la couleur choisie.
+    const encreTexte = proche ? '#1A1A1A' : couleurToile
+    g.fillStyle = encreTexte
+    g.strokeStyle = encreTexte
+    if (perso) {
+      // Ta propre écriture : chaque lettre redessinée trait par trait.
+      const esp = cap * 0.22
+      const largeurMot = (m) => m.split('').reduce((t, ch) => t + (lettrePerso(ch, cap) ? lettrePerso(ch, cap).largeur : cap * 0.4) + esp, 0)
+      const mesurer = (l) => l.split(' ').reduce((t, m) => t + largeurMot(m), 0) + (l.split(' ').length - 1) * cap * 0.5
+      const lignes = couperLignes(mots, mesurer, max)
+      g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round'
+      lignes.forEach((l, i) => {
+        let x = v.x - mesurer(l) / 2
+        const yBase = v.y + (i - (lignes.length - 1) / 2) * inter + cap / 2
+        l.split('').forEach((ch) => {
+          const lp = lettrePerso(ch, cap)
+          if (!lp) {
+            if (ch !== ' ') { g.font = `700 ${cap * 1.35}px "Comic Neue", Inter, sans-serif`; g.fillText(ch, x, yBase) }
+            x += ch === ' ' ? cap * 0.5 : cap * 0.4 + esp
+            return
+          }
+          lp.pieces.forEach((pts) => {
+            g.beginPath()
+            for (let k = 0; k < pts.length; k += 3) {
+              const px = x + (pts[k] - lp.minX) * lp.ech
+              const py = yBase - pts[k + 1] * lp.ech
+              if (k === 0) g.moveTo(px, py); else g.lineTo(px, py)
+            }
+            g.stroke()
+          })
+          x += lp.largeur + esp
+        })
+      })
+    } else {
+      const cri = !!(proche && proche.sorte === 'cri')
+      g.font = cri ? `${cap * 1.6}px Bangers, Impact, sans-serif` : `700 ${cap * 1.35}px "Comic Neue", Inter, sans-serif`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      const lignes = couperLignes(mots, (l) => g.measureText(l).width, max)
+      lignes.forEach((l, i) => g.fillText(l, v.x, v.y + (i - (lignes.length - 1) / 2) * inter))
+    }
+    g.restore()
+    if (toileTex) toileTex.needsUpdate = true
+    sauverToile()
+    fermerTexte()
+  }
+
+  // Pot de peinture : remplit la zone visée (pixels de couleur proche, reliés entre eux)
+  // avec la couleur choisie. Les traits d'encre arrêtent la couleur, comme une case.
+  const TOLERANCE = 28
+  function remplir(v) {
+    const x0 = Math.floor(v.x)
+    const y0 = Math.floor(v.y)
+    if (x0 < 0 || y0 < 0 || x0 >= TOILE_W || y0 >= TOILE_H) return false
+    const img = toileCtx.getImageData(0, 0, TOILE_W, TOILE_H)
+    const d = img.data
+    const i0 = (y0 * TOILE_W + x0) * 4
+    const [r0, g0, b0] = [d[i0], d[i0 + 1], d[i0 + 2]]
+    // La couleur telle qu'écrite (sRGB), sans passer par THREE.Color qui la linéarise.
+    const hex = parseInt(couleurToile.replace('#', '').slice(0, 6), 16)
+    const [r1, g1, b1] = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]
+    // Déjà de cette couleur : rien à faire (sinon la boucle ne finirait pas de repeindre).
+    if (Math.abs(r0 - r1) + Math.abs(g0 - g1) + Math.abs(b0 - b1) < 6) return false
+    const proche = (i) => Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0) <= TOLERANCE
+    const vu = new Uint8Array(TOILE_W * TOILE_H)
+    const pile = [x0, y0]
+    noter({ t: 'toile', snap: copieToile() })
+    while (pile.length) {
+      const y = pile.pop()
+      let x = pile.pop()
+      // Balayage par lignes : on file à gauche puis à droite, en notant les voisins du dessus et du dessous.
+      while (x > 0 && !vu[y * TOILE_W + x - 1] && proche((y * TOILE_W + x - 1) * 4)) x--
+      let hautOk = false
+      let basOk = false
+      for (; x < TOILE_W; x++) {
+        const k = y * TOILE_W + x
+        if (vu[k] || !proche(k * 4)) break
+        vu[k] = 1
+        d[k * 4] = r1; d[k * 4 + 1] = g1; d[k * 4 + 2] = b1; d[k * 4 + 3] = 255
+        if (y > 0) {
+          const h = k - TOILE_W
+          const ok = !vu[h] && proche(h * 4)
+          if (ok && !hautOk) pile.push(x, y - 1)
+          hautOk = ok
+        }
+        if (y < TOILE_H - 1) {
+          const b = k + TOILE_W
+          const ok = !vu[b] && proche(b * 4)
+          if (ok && !basOk) pile.push(x, y + 1)
+          basOk = ok
+        }
+      }
+    }
+    // Les bords lissés des traits gardent un liseré : on l'avale d'un pixel autour de la zone.
+    for (let y = 1; y < TOILE_H - 1; y++) {
+      for (let x = 1; x < TOILE_W - 1; x++) {
+        const k = y * TOILE_W + x
+        if (vu[k] || !(vu[k - 1] || vu[k + 1] || vu[k - TOILE_W] || vu[k + TOILE_W])) continue
+        const i = k * 4
+        if (Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0) <= TOLERANCE * 1.6) {
+          d[i] = (d[i] + r1) >> 1; d[i + 1] = (d[i + 1] + g1) >> 1; d[i + 2] = (d[i + 2] + b1) >> 1
+        }
+      }
+    }
+    toileCtx.putImageData(img, 0, 0)
+    if (toileTex) toileTex.needsUpdate = true
+    sauverToile()
+    return true
+  }
+
+  function telecharger(canvas, nom) {
+    const a = document.createElement('a')
+    a.download = nom
+    a.href = canvas.toDataURL('image/png')
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }
+
+  // Emporter : toute l'histoire en une seule image, les planches l'une sous l'autre.
+  // Une planche jamais dessinée est laissée de côté. Renvoie une promesse du nombre de planches.
+  function enregistrerPlanche() {
+    if (!toileCanvas) return Promise.resolve(0)
+    sauverToile()
+    const charger = (n) => new Promise((ok) => {
+      if (n === page) { ok(toileCanvas); return }
+      let brut = null
+      try { brut = localStorage.getItem(clePage(n)) } catch (e) { /* stockage indisponible */ }
+      if (!brut) { ok(null); return }
+      const img = new Image()
+      img.onload = () => ok(img)
+      img.onerror = () => ok(null)
+      img.src = brut
+    })
+    return Promise.all(Array.from({ length: PLANCHES_MAX }, (_, n) => charger(n))).then((images) => {
+      const pleines = images.filter(Boolean)
+      const ESP = 40
+      const c = document.createElement('canvas')
+      c.width = TOILE_W + 2 * ESP
+      c.height = pleines.length * (TOILE_H + ESP) + ESP
+      const g = c.getContext('2d')
+      g.fillStyle = fondToile === 'papier' ? '#FFFFFF' : '#0B1020'
+      g.fillRect(0, 0, c.width, c.height)
+      pleines.forEach((im, k) => g.drawImage(im, ESP, ESP + k * (TOILE_H + ESP), TOILE_W, TOILE_H))
+      telecharger(c, pleines.length > 1 ? `histoire-${jourLocal()}.png` : `planche-${jourLocal()}.png`)
+      return pleines.length
+    }).catch((e) => {
+      console.warn('[hub] planche non enregistrée', e)
+      return 0
+    })
   }
 
   AFRAME.registerComponent('trait-manette', {
@@ -690,10 +1157,14 @@
         // Toile : on dessine sur la surface.
         // (Pas avec « Air : oui », où l'on dessine dans l'air partout : la toile est alors inactive.)
         const v0 = modeAirOn ? null : visee(this.el)
+        if (v0 && toileCtx && bulleIdx > 0) { poserBulle(v0); return }
+        if (v0 && toileCtx && texteArme()) { poserTexte(v0); return }
+        if (v0 && toileCtx && outil === 'remplir') { remplir(v0); return }
         if (v0 && toileCtx) {
-          noter({ t: 'toile', snap: copieToile() })
-          this.surToile = { dernier: null }
-          traitToile(null, v0, PINCEAUX_PX[tailleIdx], couleurToile)
+          const entree = { t: 'toile', snap: copieToile() }
+          noter(entree)
+          this.surToile = { dernier: null, entree, morceaux: [[[v0.x, v0.y]]], encre: encreTrait(), px: tailleTrait(), gomme: gommeOn }
+          traitToile(null, v0, tailleTrait(), encreTrait())
           this.surToile.dernier = v0
           return
         }
@@ -712,7 +1183,7 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
-        if (this.surToile) { this.surToile = null; sauverToile(); return }
+        if (this.surToile) { encrer(this.surToile); this.surToile = null; sauverToile(); return }
         if (this.surPlanche) {
           const e = this.surPlanche
           this.surPlanche = null
@@ -747,10 +1218,13 @@
       }
       if (toileEl && window.__hub && window.__hub.salles() === 'dessin') {
         const v = modeAirOn ? null : visee(this.el)
-        pointe(this.el, v ? v.point : null, PINCEAUX_PX[tailleIdx])
+        pointe(this.el, v ? v.point : null, tailleTrait())
         if (this.surToile) {
+          const m = this.surToile.morceaux
           if (v) {
-            traitToile(this.surToile.dernier, v, PINCEAUX_PX[tailleIdx], couleurToile)
+            traitToile(this.surToile.dernier, v, tailleTrait(), encreTrait())
+            if (!this.surToile.dernier) m.push([])
+            m[m.length - 1].push([v.x, v.y])
             this.surToile.dernier = v
           } else {
             this.surToile.dernier = null
@@ -814,6 +1288,43 @@
       modeAirOn = v === undefined ? !modeAirOn : !!v
       return modeAirOn
     },
+    casesSuivantes,
+    enregistrerPlanche,
+    // Planches : -1 ou +1. Renvoie le numéro affiché (1 à PLANCHES_MAX).
+    page(sens) { return changerPage(sens || 0) + 1 },
+    PLANCHES_MAX,
+    // Gomme : bascule, et renvoie si elle est active.
+    // Outil suivant : pinceau -> gomme -> remplir -> pinceau. Renvoie son nom.
+    outilSuivant() {
+      outil = OUTILS_TOILE[(OUTILS_TOILE.indexOf(outil) + 1) % OUTILS_TOILE.length]
+      gommeOn = outil === 'gomme'
+      return outil
+    },
+    outil() { return outil },
+    // Clavier du casque : ajoute une lettre, efface la dernière, ou renvoie le texte.
+    taper(ch) {
+      if (ch === '⌫') texteCasque = texteCasque.slice(0, -1)
+      else if (texteCasque.length < 120) texteCasque += ch
+      return texteCasque
+    },
+    texteTape() { return texteCasque },
+    fermerTexte,
+    surTexteFini: null,
+    // Texte : 'ordinateur' (le champ est ouvert, on vise ensuite la toile) ou 'casque'.
+    texte() {
+      const scene = document.querySelector('a-scene')
+      if (scene && scene.is && scene.is('vr-mode')) return 'casque'
+      ouvrirTexte()
+      return 'ordinateur'
+    },
+    surEtat: null,
+    // Bulle suivante : non -> parole -> pensée -> cri -> non. La prochaine visée la pose.
+    bulleSuivante() {
+      bulleIdx = (bulleIdx + 1) % BULLES.length
+      return BULLES[bulleIdx]
+    },
+    bulle() { return BULLES[bulleIdx] },
+    surBullePosee: null,
     // Efface toute la toile (fond sombre), et garde l'effacement dans l'historique.
     effacerToile() {
       if (!toileCtx) return false
@@ -821,6 +1332,7 @@
       toileCtx.fillStyle = FONDS[fondToile]
       toileCtx.fillRect(0, 0, TOILE_W, TOILE_H)
       if (toileTex) toileTex.needsUpdate = true
+      bullesPosees = []
       sauverToile()
       return true
     },
