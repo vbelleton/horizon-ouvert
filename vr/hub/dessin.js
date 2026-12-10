@@ -535,6 +535,7 @@
       n = Math.min(Math.max(parseInt(localStorage.getItem(PAGE_CLE), 10) || 0, 0), PLANCHES_MAX - 1)
     } catch (e) { /* stockage indisponible */ }
     chargerPage(n)
+    chargerPolicesBD()
   }
 
   // Enregistre la planche courante. Renvoie false si elle n'a pas pu l'être (stockage plein).
@@ -610,6 +611,9 @@
   }
 
   // La gomme peint la couleur du fond, plus large que le pinceau.
+  // Outil de la toile : pinceau, gomme ou remplir (pot de peinture).
+  const OUTILS_TOILE = ['pinceau', 'gomme', 'remplir']
+  let outil = 'pinceau'
   let gommeOn = false
   const encreTrait = () => (gommeOn ? FONDS[fondToile] : couleurToile)
   const tailleTrait = () => (gommeOn ? PINCEAUX_PX[tailleIdx] * 2.5 + 12 : PINCEAUX_PX[tailleIdx])
@@ -661,7 +665,8 @@
   let pastille = null
   function choisirCouleur(c) {
     couleurToile = c
-    gommeOn = false // prendre une couleur, c'est reprendre le pinceau
+    // Prendre une couleur, c'est reprendre le pinceau (le pot de peinture garde la sienne).
+    if (outil === 'gomme') { outil = 'pinceau'; gommeOn = false }
     if (window.DESSIN && window.DESSIN.surEtat) window.DESSIN.surEtat()
     if (pastille) pastille.setAttribute('material', 'color', c)
   }
@@ -785,7 +790,8 @@
     const versGauche = cx > TOILE_W / 2 ? -1 : 1
     g.save()
     g.fillStyle = '#FFFFFF'
-    g.strokeStyle = '#1A1A1A'
+    // Contour noir franc : il arrête le pot de peinture, même sur le fond sombre.
+    g.strokeStyle = '#000000'
     g.lineWidth = 5
     g.lineJoin = 'round'
     if (sorte === 'pensée') {
@@ -897,7 +903,11 @@
     })
     return meilleure
   }
-  const texteArme = () => !!(champTexte && champTexte.style.display !== 'none' && champTexte.value.trim())
+  // Au casque, le texte vient du clavier de la salle (texteCasque) ; sur ordinateur, du champ.
+  let texteCasque = ''
+  const champOuvert = () => !!(champTexte && champTexte.style.display !== 'none')
+  const texteSource = () => (champOuvert() ? champTexte.value : texteCasque)
+  const texteArme = () => !!texteSource().trim()
 
   function ouvrirTexte() {
     if (!champTexte) {
@@ -915,15 +925,17 @@
     }
     champTexte.style.display = 'block'
     champTexte.focus()
-    if (document.fonts && document.fonts.load) {
-      document.fonts.load('700 40px "Comic Neue"').catch(() => {})
-      document.fonts.load('40px Bangers').catch(() => {})
-    }
+  }
+  // Les polices du lettrage se chargent dès l'ouverture de l'atelier (ordinateur et casque).
+  function chargerPolicesBD() {
+    if (!document.fonts || !document.fonts.load) return
+    document.fonts.load('700 40px "Comic Neue"').catch(() => {})
+    document.fonts.load('40px Bangers').catch(() => {})
   }
   function fermerTexte() {
-    if (!champTexte) return
-    champTexte.value = ''
-    champTexte.style.display = 'none'
+    texteCasque = ''
+    if (champTexte) { champTexte.value = ''; champTexte.style.display = 'none' }
+    if (window.DESSIN && window.DESSIN.surTexteFini) window.DESSIN.surTexteFini()
   }
 
   // Une lettre de ta police : ses morceaux, mis à l'échelle (cap = hauteur des capitales en px).
@@ -950,7 +962,7 @@
 
   function poserTexte(v) {
     // Espace insécable avant ? ! : ; pour ne jamais laisser la ponctuation seule en début de ligne.
-    const texte = champTexte.value.trim().toUpperCase().replace(/\s+/g, ' ').replace(/ ([?!:;])/g, '\u00A0$1')
+    const texte = texteSource().trim().toUpperCase().replace(/\s+/g, ' ').replace(/ ([?!:;])/g, '\u00A0$1')
     noter({ t: 'toile', snap: copieToile() })
     const proche = bulleProche(v)
     if (proche) v = { x: proche.x, y: proche.y }
@@ -961,8 +973,10 @@
     const mots = texte.split(' ')
     const perso = texte.replace(/[\s\u00A0.,!?:;'’-]/g, '').split('').every((ch) => lettrePerso(ch, cap))
     g.save()
-    g.fillStyle = couleurToile
-    g.strokeStyle = couleurToile
+    // Dans une bulle, le texte est toujours noir ; ailleurs (un récitatif), à la couleur choisie.
+    const encreTexte = proche ? '#1A1A1A' : couleurToile
+    g.fillStyle = encreTexte
+    g.strokeStyle = encreTexte
     if (perso) {
       // Ta propre écriture : chaque lettre redessinée trait par trait.
       const esp = cap * 0.22
@@ -1006,21 +1020,109 @@
     fermerTexte()
   }
 
-  // Enregistre la planche en image sur l'appareil (dans les téléchargements).
-  function enregistrerPlanche() {
-    if (!toileCanvas) return false
-    try {
-      const a = document.createElement('a')
-      a.download = `planche-${jourLocal()}-${page + 1}.png`
-      a.href = toileCanvas.toDataURL('image/png')
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      return true
-    } catch (e) {
-      console.warn('[hub] planche non enregistrée', e)
-      return false
+  // Pot de peinture : remplit la zone visée (pixels de couleur proche, reliés entre eux)
+  // avec la couleur choisie. Les traits d'encre arrêtent la couleur, comme une case.
+  const TOLERANCE = 28
+  function remplir(v) {
+    const x0 = Math.floor(v.x)
+    const y0 = Math.floor(v.y)
+    if (x0 < 0 || y0 < 0 || x0 >= TOILE_W || y0 >= TOILE_H) return false
+    const img = toileCtx.getImageData(0, 0, TOILE_W, TOILE_H)
+    const d = img.data
+    const i0 = (y0 * TOILE_W + x0) * 4
+    const [r0, g0, b0] = [d[i0], d[i0 + 1], d[i0 + 2]]
+    // La couleur telle qu'écrite (sRGB), sans passer par THREE.Color qui la linéarise.
+    const hex = parseInt(couleurToile.replace('#', '').slice(0, 6), 16)
+    const [r1, g1, b1] = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]
+    // Déjà de cette couleur : rien à faire (sinon la boucle ne finirait pas de repeindre).
+    if (Math.abs(r0 - r1) + Math.abs(g0 - g1) + Math.abs(b0 - b1) < 6) return false
+    const proche = (i) => Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0) <= TOLERANCE
+    const vu = new Uint8Array(TOILE_W * TOILE_H)
+    const pile = [x0, y0]
+    noter({ t: 'toile', snap: copieToile() })
+    while (pile.length) {
+      const y = pile.pop()
+      let x = pile.pop()
+      // Balayage par lignes : on file à gauche puis à droite, en notant les voisins du dessus et du dessous.
+      while (x > 0 && !vu[y * TOILE_W + x - 1] && proche((y * TOILE_W + x - 1) * 4)) x--
+      let hautOk = false
+      let basOk = false
+      for (; x < TOILE_W; x++) {
+        const k = y * TOILE_W + x
+        if (vu[k] || !proche(k * 4)) break
+        vu[k] = 1
+        d[k * 4] = r1; d[k * 4 + 1] = g1; d[k * 4 + 2] = b1; d[k * 4 + 3] = 255
+        if (y > 0) {
+          const h = k - TOILE_W
+          const ok = !vu[h] && proche(h * 4)
+          if (ok && !hautOk) pile.push(x, y - 1)
+          hautOk = ok
+        }
+        if (y < TOILE_H - 1) {
+          const b = k + TOILE_W
+          const ok = !vu[b] && proche(b * 4)
+          if (ok && !basOk) pile.push(x, y + 1)
+          basOk = ok
+        }
+      }
     }
+    // Les bords lissés des traits gardent un liseré : on l'avale d'un pixel autour de la zone.
+    for (let y = 1; y < TOILE_H - 1; y++) {
+      for (let x = 1; x < TOILE_W - 1; x++) {
+        const k = y * TOILE_W + x
+        if (vu[k] || !(vu[k - 1] || vu[k + 1] || vu[k - TOILE_W] || vu[k + TOILE_W])) continue
+        const i = k * 4
+        if (Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0) <= TOLERANCE * 1.6) {
+          d[i] = (d[i] + r1) >> 1; d[i + 1] = (d[i + 1] + g1) >> 1; d[i + 2] = (d[i + 2] + b1) >> 1
+        }
+      }
+    }
+    toileCtx.putImageData(img, 0, 0)
+    if (toileTex) toileTex.needsUpdate = true
+    sauverToile()
+    return true
+  }
+
+  function telecharger(canvas, nom) {
+    const a = document.createElement('a')
+    a.download = nom
+    a.href = canvas.toDataURL('image/png')
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }
+
+  // Emporter : toute l'histoire en une seule image, les planches l'une sous l'autre.
+  // Une planche jamais dessinée est laissée de côté. Renvoie une promesse du nombre de planches.
+  function enregistrerPlanche() {
+    if (!toileCanvas) return Promise.resolve(0)
+    sauverToile()
+    const charger = (n) => new Promise((ok) => {
+      if (n === page) { ok(toileCanvas); return }
+      let brut = null
+      try { brut = localStorage.getItem(clePage(n)) } catch (e) { /* stockage indisponible */ }
+      if (!brut) { ok(null); return }
+      const img = new Image()
+      img.onload = () => ok(img)
+      img.onerror = () => ok(null)
+      img.src = brut
+    })
+    return Promise.all(Array.from({ length: PLANCHES_MAX }, (_, n) => charger(n))).then((images) => {
+      const pleines = images.filter(Boolean)
+      const ESP = 40
+      const c = document.createElement('canvas')
+      c.width = TOILE_W + 2 * ESP
+      c.height = pleines.length * (TOILE_H + ESP) + ESP
+      const g = c.getContext('2d')
+      g.fillStyle = fondToile === 'papier' ? '#FFFFFF' : '#0B1020'
+      g.fillRect(0, 0, c.width, c.height)
+      pleines.forEach((im, k) => g.drawImage(im, ESP, ESP + k * (TOILE_H + ESP), TOILE_W, TOILE_H))
+      telecharger(c, pleines.length > 1 ? `histoire-${jourLocal()}.png` : `planche-${jourLocal()}.png`)
+      return pleines.length
+    }).catch((e) => {
+      console.warn('[hub] planche non enregistrée', e)
+      return 0
+    })
   }
 
   AFRAME.registerComponent('trait-manette', {
@@ -1050,6 +1152,7 @@
         const v0 = modeAirOn ? null : visee(this.el)
         if (v0 && toileCtx && bulleIdx > 0) { poserBulle(v0); return }
         if (v0 && toileCtx && texteArme()) { poserTexte(v0); return }
+        if (v0 && toileCtx && outil === 'remplir') { remplir(v0); return }
         if (v0 && toileCtx) {
           const entree = { t: 'toile', snap: copieToile() }
           noter(entree)
@@ -1184,8 +1287,22 @@
     page(sens) { return changerPage(sens || 0) + 1 },
     PLANCHES_MAX,
     // Gomme : bascule, et renvoie si elle est active.
-    gomme() { gommeOn = !gommeOn; return gommeOn },
-    gommeActive() { return gommeOn },
+    // Outil suivant : pinceau -> gomme -> remplir -> pinceau. Renvoie son nom.
+    outilSuivant() {
+      outil = OUTILS_TOILE[(OUTILS_TOILE.indexOf(outil) + 1) % OUTILS_TOILE.length]
+      gommeOn = outil === 'gomme'
+      return outil
+    },
+    outil() { return outil },
+    // Clavier du casque : ajoute une lettre, efface la dernière, ou renvoie le texte.
+    taper(ch) {
+      if (ch === '⌫') texteCasque = texteCasque.slice(0, -1)
+      else if (texteCasque.length < 120) texteCasque += ch
+      return texteCasque
+    },
+    texteTape() { return texteCasque },
+    fermerTexte,
+    surTexteFini: null,
     // Texte : 'ordinateur' (le champ est ouvert, on vise ensuite la toile) ou 'casque'.
     texte() {
       const scene = document.querySelector('a-scene')
