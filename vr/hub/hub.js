@@ -1699,7 +1699,11 @@
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = C.or
-    ctx.font = `${H * 0.46}px ${SANS}`
+    // Une seule ligne : la police rétrécit si le message est long.
+    let taille = H * 0.46
+    ctx.font = `${taille}px ${SANS}`
+    const largeur = ctx.measureText(d.texte || '').width
+    if (largeur > W * 0.96) { taille *= (W * 0.96) / largeur; ctx.font = `${taille}px ${SANS}` }
     ctx.fillText(d.texte || '', W / 2, H / 2)
   }
   let note = null
@@ -1716,20 +1720,33 @@
     window.DESSIN.palette(s)
     window.DESSIN.planche(s)
 
-    // Au-dessus de la toile : les trois gestes de la BD, dans l'ordre où on les fait.
+    // Au-dessus de la toile : les gestes de la BD, dans l'ordre où on les fait.
+    // Les libellés restent courts ; ce qui vient de se passer s'écrit dans la note.
     const H = (x) => `${x} 2.62 -2.55`
-    const cases = plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: 'Cases' }, position: H(-0.9), clic: () => maj(cases, { texte: 'Cases : ' + window.DESSIN.casesSuivantes() }) })
-    const libelleBulle = () => (window.DESSIN.bulle() === 'non' ? 'Bulle' : 'Bulle : ' + window.DESSIN.bulle())
-    const bulle = plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: 'Bulle' }, position: H(0), clic: () => {
-      window.DESSIN.bulleSuivante()
-      maj(bulle, { texte: libelleBulle() })
-      if (window.DESSIN.bulle() !== 'non') avertir(s, 'Vise la toile et appuie : la bulle se pose là.')
+    const B = { w: 0.56, h: 0.22, dessin: 'bouton' }
+    const NOMS_BULLES = { parole: 'Parole', 'pensée': 'Pensée', cri: 'Cri' }
+    plaque(s, { ...B, donnees: { texte: 'Cases' }, position: H(-1.24), clic: () => avertir(s, 'Cases : ' + window.DESSIN.casesSuivantes() + '. Appuie encore pour un autre découpage.') })
+    const bulle = plaque(s, { ...B, donnees: { texte: 'Bulle' }, position: H(-0.62), clic: () => {
+      const b = window.DESSIN.bulleSuivante()
+      maj(bulle, { texte: NOMS_BULLES[b] || 'Bulle', plein: b !== 'non' })
+      avertir(s, b === 'non' ? '' : 'Bulle « ' + NOMS_BULLES[b] + ' » : vise la toile et appuie. Appuie encore sur le bouton pour une autre forme.')
     } })
     window.DESSIN.surBullePosee = () => {
-      maj(bulle, { texte: libelleBulle() })
-      avertir(s, 'Bulle posée. L’encre passe au noir pour écrire dedans.')
+      maj(bulle, { texte: 'Bulle', plein: false })
+      avertir(s, 'Bulle posée. L’encre passe au noir : écris dedans, ou utilise Texte sur ordinateur.')
     }
-    plaque(s, { w: 0.8, h: 0.22, dessin: 'bouton', donnees: { texte: '↓  Emporter', plein: true }, position: H(0.9), clic: () => {
+    plaque(s, { ...B, donnees: { texte: 'Texte' }, position: H(0), clic: () => {
+      avertir(s, window.DESSIN.texte() === 'casque'
+        ? 'Au casque, écris à la main dans la bulle. Le texte tapé se fait sur ordinateur.'
+        : 'Tape ton texte en haut de l’écran, puis clique dans la bulle.')
+    } })
+    const gomme = plaque(s, { ...B, donnees: { texte: 'Gomme' }, position: H(0.62), clic: () => {
+      const on = window.DESSIN.gomme()
+      maj(gomme, { texte: 'Gomme', plein: on })
+      avertir(s, on ? 'Gomme : elle peint la couleur du fond. Prends une couleur pour revenir au pinceau.' : '')
+    } })
+    window.DESSIN.surEtat = () => maj(gomme, { texte: 'Gomme', plein: window.DESSIN.gommeActive() })
+    plaque(s, { ...B, donnees: { texte: '↓ Emporter', plein: true }, position: H(1.24), clic: () => {
       avertir(s, window.DESSIN.enregistrerPlanche()
         ? 'Planche enregistrée dans tes téléchargements. C’est assez pour aujourd’hui.'
         : 'La planche n’a pas pu être enregistrée sur cet appareil.')
@@ -1755,9 +1772,20 @@
     const voir = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Cacher' }, position: D(0.66), rotation: rotD, clic: () => { const c = window.DESSIN.basculerVisible(); maj(voir, { texte: c.visible ? 'Cacher' : 'Montrer' }) } })
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer le calque' }, position: D(0.34), rotation: rotD, clic: () => window.DESSIN.effacer() })
 
-    // Sous la toile : l'atelier de police (deux boutons au centre, loin des colonnes).
-    const police = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police : arrêt' }, position: '-0.6 0.62 -2.3', rotation: '-20 0 0', clic: () => maj(police, { texte: window.DESSIN.policeSuivante() }) })
-    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: 'Aperçu' }, position: '0.6 0.62 -2.3', rotation: '-20 0 0', clic: () => window.DESSIN.apercu() })
+    // Sous la toile : les planches de l'histoire, puis l'atelier de police.
+    const bas = (x) => `${x} 0.62 -2.3`
+    const rotBas = '-20 0 0'
+    const libellePage = (n) => `${n} / ${window.DESSIN.PLANCHES_MAX}`
+    const numero = plaque(s, { w: 0.58, h: 0.24, dessin: 'bouton', donnees: { texte: libellePage(window.DESSIN.page(0)) }, position: bas(-0.66), rotation: rotBas })
+    const tourner = (sens) => maj(numero, { texte: libellePage(window.DESSIN.page(sens)) })
+    plaque(s, { w: 0.26, h: 0.24, dessin: 'bouton', donnees: { texte: '◀' }, position: bas(-1.1), rotation: rotBas, clic: () => tourner(-1) })
+    plaque(s, { w: 0.26, h: 0.24, dessin: 'bouton', donnees: { texte: '▶' }, position: bas(-0.22), rotation: rotBas, clic: () => tourner(1) })
+    const police = plaque(s, { w: 0.52, h: 0.24, dessin: 'bouton', donnees: { texte: 'Police' }, position: bas(0.3), rotation: rotBas, clic: () => {
+      const t = window.DESSIN.policeSuivante()
+      maj(police, { texte: t === 'Police : arrêt' ? 'Police' : t })
+      if (t !== 'Police : arrêt') avertir(s, 'Dessine la lettre sur la planche. Ton écriture servira au texte des bulles.')
+    } })
+    plaque(s, { w: 0.52, h: 0.24, dessin: 'bouton', donnees: { texte: 'Aperçu' }, position: bas(0.86), rotation: rotBas, clic: () => window.DESSIN.apercu() })
 
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.5 -1.5', rotation: '-20 0 0', clic: () => allerA('hub') })
     // Les deux manettes savent tracer, et on retrouve les traits de la dernière visite.
@@ -2111,7 +2139,11 @@
       ;['menudown', 'xbuttondown', 'ybuttondown'].forEach((nom) => main.addEventListener(nom, recentrer))
     })
     // Sur ordinateur, pour essayer sans casque.
-    window.addEventListener('keydown', (ev) => { if (ev.key === 'r' || ev.key === 'R') recentrer() })
+    window.addEventListener('keydown', (ev) => {
+      // Pas pendant qu'on tape un texte (bulle, mot).
+      if (ev.target && /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return
+      if (ev.key === 'r' || ev.key === 'R') recentrer()
+    })
   }
 
   const voile = document.getElementById('voile')
