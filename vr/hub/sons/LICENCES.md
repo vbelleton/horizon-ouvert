@@ -24,6 +24,8 @@ même calcul.
 | `gare.ogg`, `gare.mp3` | Une gare | Un grand hall, un train au loin | `gare()` | CC0 1.0 |
 | `pluie.ogg`, `pluie.mp3` | S'exercer | Une pluie fine sur la fenêtre | `pluie()` | CC0 1.0 |
 | `vagues.ogg`, `vagues.mp3` | Le Cap | La mer, des vagues | `vagues()` | CC0 1.0 |
+| `horloge.ogg`, `horloge.mp3` | La frise | Une grande salle de musée, une pendule lente | `horloge()` | CC0 1.0 |
+| `terrasse.ogg`, `terrasse.mp3` | Langues | Une terrasse de café, une rumeur sans mots, une tasse | `terrasse()` | CC0 1.0 |
 
 La salle Silence n'a volontairement aucun son.
 

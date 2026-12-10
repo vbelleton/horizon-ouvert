@@ -186,11 +186,35 @@
     verre(ctx, 4, 4, W - 8, H - 8, H * 0.3, { accent: d.actif ? d.teinte || C.cyan : null })
     ctx.textAlign = 'center'
     ctx.fillStyle = d.actif ? C.texte : C.doux
-    ctx.font = `600 ${H * 0.36}px ${SANS}`
-    ctx.fillText(d.nom, W / 2, H * 0.46)
+    ecrireAjuste(ctx, d.nom, W / 2, H * 0.46, W * 0.88, 600, H * 0.36)
     ctx.fillStyle = d.actif ? C.doux : C.eteint
-    ctx.font = `${H * 0.24}px ${SANS}`
-    ctx.fillText(d.actif ? d.sous : 'Bientôt', W / 2, H * 0.8)
+    ecrireAjuste(ctx, d.actif ? d.sous : 'Bientôt', W / 2, H * 0.8, W * 0.88, 400, H * 0.24)
+  }
+
+  // Écrit une ligne en réduisant la police jusqu'à ce qu'elle tienne : jamais de
+  // texte qui déborde sur l'étiquette voisine.
+  function ecrireAjuste(ctx, texte, x, y, largeur, graisse, taille) {
+    let t = taille
+    ctx.font = `${graisse} ${t}px ${SANS}`
+    while (t > taille * 0.6 && ctx.measureText(texte).width > largeur) {
+      t *= 0.94
+      ctx.font = `${graisse} ${t}px ${SANS}`
+    }
+    ctx.fillText(texte, x, y)
+  }
+
+  // L'intitulé d'une famille de portails, au-dessus d'eux.
+  DESSINS.famille = (ctx, W, H, d) => {
+    ctx.textAlign = 'center'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.42}px ${SANS}`
+    T.capitales(ctx, d.texte, W / 2, H * 0.55)
+    const l = ctx.createLinearGradient(0, 0, W, 0)
+    l.addColorStop(0, T.alpha(C.or, 0))
+    l.addColorStop(0.5, T.alpha(C.or, 0.55))
+    l.addColorStop(1, T.alpha(C.or, 0))
+    ctx.fillStyle = l
+    ctx.fillRect(W * 0.1, H * 0.82, W * 0.8, 2)
   }
 
   DESSINS.bouton = (ctx, W, H, d) => {
@@ -412,30 +436,76 @@
     finAnnonce = setTimeout(() => maj(titreHub, { date }), 3500)
   }
 
+  // Les familles de portails. Un portail qui n'est rangé nulle part va dans
+  // « Ailleurs » s'il ouvre un autre site, sinon dans « Discerner » : une salle
+  // ajoutée sans être rangée apparaît quand même.
+  const FAMILLES = [
+    { nom: 'S’informer', ids: ['actualites', 'observatoire', 'gare'] },
+    { nom: 'Apprendre', ids: ['apprendre', 'classe', 'frise', 'langues', 'udemy'] },
+    { nom: 'Pratiquer', ids: ['exercer', 'entrainement', 'dessin'] },
+    { nom: 'Discerner', ids: ['silence', 'domaines', 'patrimoine', 'cap'] },
+    { nom: 'Ailleurs', ids: ['cieux', 'poum'] },
+  ]
+
+  function rangerPortails() {
+    const parId = new Map(PORTAILS.map((p) => [p.id, p]))
+    const familles = FAMILLES.map((f) => ({ nom: f.nom, portails: f.ids.filter((id) => parId.has(id)).map((id) => parId.get(id)) }))
+    const ranges = new Set(FAMILLES.flatMap((f) => f.ids))
+    for (const p of PORTAILS) {
+      if (ranges.has(p.id)) continue
+      familles.find((f) => f.nom === (p.lien ? 'Ailleurs' : 'Discerner')).portails.push(p)
+    }
+    return familles.filter((f) => f.portails.length)
+  }
+
+  function construirePortail(s, p, angle, rayon, rang) {
+    const { position, rotation } = surCercle(angle, rayon, 0)
+    const g = document.createElement('a-entity')
+    g.setAttribute('position', position)
+    g.setAttribute('rotation', rotation)
+    g.dataset.portail = p.id
+    g.innerHTML = `<a-torus radius="0.47" radius-tubular="0.009" position="0 1.72 0" segments-tubular="72"
+      material="color: ${p.actif ? p.teinte : C.eteint}; emissive: ${p.actif ? p.teinte : '#000'}; emissiveIntensity: ${p.actif ? 0.3 : 0}"></a-torus>`
+    if (p.actif) {
+      g.firstElementChild.setAttribute('animation', `property: rotation; to: 0 0 360; loop: true; dur: ${24000 + rang * 3000}; easing: linear`)
+    }
+    const entrer = p.lien ? () => ouvrirLien(p.lien) : p.actif ? () => allerA(p.id) : () => annoncer(`${p.nom} : cette salle n’est pas encore ouverte.`)
+    plaque(g, { w: 0.92, h: 0.92, dessin: 'portail', donnees: p, position: '0 1.72 -0.01', clic: entrer, forme: 'disque' })
+    plaque(g, { w: 0.98, h: 0.3, dessin: 'etiquette', donnees: p, position: '0 0.98 0.02', clic: entrer })
+    s.appendChild(g)
+  }
+
   function construireHub() {
     const s = nouvelleSalle('hub')
     const date = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
     const dateTxt = date.charAt(0).toUpperCase() + date.slice(1)
     titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
-    // Les portails en arc devant soi, les deux actifs au centre.
-    // 13° entre deux portails ; un peu moins s'il y en a plus, pour garder l'arc devant soi.
-    const ecart = Math.min(13, 182 / (PORTAILS.length - 1))
-    PORTAILS.forEach((p, i) => {
-      const angle = (i - (PORTAILS.length - 1) / 2) * ecart
-      const { position, rotation } = surCercle(angle, 4.4, 0)
-      const g = document.createElement('a-entity')
-      g.setAttribute('position', position)
-      g.setAttribute('rotation', rotation)
-      g.innerHTML = `<a-torus radius="0.62" radius-tubular="0.01" position="0 1.75 0" segments-tubular="96"
-        material="color: ${p.actif ? p.teinte : C.eteint}; emissive: ${p.actif ? p.teinte : '#000'}; emissiveIntensity: ${p.actif ? 0.3 : 0}"></a-torus>`
-      if (p.actif) {
-        g.firstElementChild.setAttribute('animation', `property: rotation; to: 0 0 360; loop: true; dur: ${24000 + i * 3000}; easing: linear`)
-      }
-      const entrer = p.lien ? () => ouvrirLien(p.lien) : p.actif ? () => allerA(p.id) : () => annoncer(`${p.nom} : cette salle n’est pas encore ouverte.`)
-      plaque(g, { w: 1.2, h: 1.2, dessin: 'portail', donnees: p, position: '0 1.75 -0.01', clic: entrer, forme: 'disque' })
-      plaque(g, { w: 1.3, h: 0.36, dessin: 'etiquette', donnees: p, position: '0 0.82 0.02', clic: entrer })
-      s.appendChild(g)
+    // Les portails, rangés par famille dans l'ordre de la méthode : s'informer,
+    // apprendre, pratiquer, discerner, puis les autres lieux. Un intitulé doré
+    // au-dessus de chaque famille, un vide entre deux familles : on voit d'un
+    // coup d'œil où aller selon ce qu'on vient chercher.
+    const familles = rangerPortails()
+    const total = familles.reduce((n, f) => n + f.portails.length, 0)
+    const PAS = 11.5 // degrés entre deux portails voisins (≈ 0,92 m à 4,6 m)
+    const VIDE = 7 // degrés en plus entre deux familles
+    const RAYON = 4.6
+    const largeurArc = (total - 1) * PAS + (familles.length - 1) * VIDE
+    let angle = -largeurArc / 2
+    let rang = 0
+    familles.forEach((f) => {
+      const debut = angle
+      f.portails.forEach((p, i) => {
+        if (i > 0) angle += PAS
+        construirePortail(s, p, angle, RAYON, rang++)
+      })
+      const milieu = (debut + angle) / 2
+      const largeur = Math.max(1.3, (f.portails.length - 1) * 0.92 + 0.8)
+      const { position, rotation } = surCercle(milieu, RAYON + 0.05, 2.42)
+      const intitule = plaque(s, { w: largeur, h: 0.28, dessin: 'famille', donnees: { texte: f.nom } })
+      intitule.setAttribute('position', position)
+      intitule.setAttribute('rotation', rotation)
+      angle += PAS + VIDE
     })
     construireHall(s)
     // Le son d'ambiance (ambiance.js) : un seul interrupteur, à droite du pupitre du hall.

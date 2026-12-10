@@ -285,6 +285,50 @@ def ruisseau(rng, d=40):
     return eau + 0.5 * reverb(bulles, 0.3, rng, clair=0.6)
 
 
+def horloge(rng, d=48):
+    """La frise : une grande salle de musée, une pendule lente au fond."""
+    n = d * SR
+    salle = bruit(rng, n, produit(rose, passe_bas(500))) * lent(rng, n, 6, 0.3) * 0.5
+    # Le balancier : un « tic » et un « tac » un peu différents, une seconde d'écart.
+    # 48 s font 48 battements exacts : la boucle raccorde sans à-coup.
+    battements = np.zeros(n)
+    for k in range(d):
+        t = temps(0.06)
+        f0 = 1900 if k % 2 == 0 else 1650
+        coup = np.sin(2 * np.pi * f0 * t) * np.exp(-t / 0.006)
+        coup += 0.6 * rng.normal(size=t.size) * np.exp(-t / 0.002)
+        poser(battements, coup * rng.uniform(0.85, 1.0), (k + 0.5) * SR + rng.normal(0, 0.002) * SR)
+    battements = filtrer(battements, produit(bande(1700, 1.2), passe_bas(4000)))
+    battements = reverb(battements, 2.2, rng, clair=0.15, coupure=3000)
+    return salle + 0.55 * battements
+
+
+def terrasse(rng, d=56):
+    """Langues : une terrasse de café à l'étranger, une rumeur lointaine et douce."""
+    n = d * SR
+    # La rumeur : plusieurs voix sans mots, du bruit de la bande de la parole
+    # dont le volume suit le rythme des syllabes (4 à 5 par seconde).
+    rumeur = np.zeros(n)
+    for _ in range(9):
+        voix = bruit(rng, n, bande(rng.uniform(450, 900), 0.6))
+        syllabes = lent(rng, n, int(d * rng.uniform(3.5, 5)), 1.0) ** 2
+        phrases = lent(rng, n, int(d / 3), 1.0) ** 3
+        rumeur += voix * syllabes * phrases
+    rumeur = reverb(filtrer(rumeur, passe_bas(1800)), 1.0, rng, clair=0.2, coupure=2000)
+    air = bruit(rng, n, produit(rose, passe_bas(900))) * 0.3
+    # De temps en temps, une tasse posée sur une soucoupe.
+    tasses = np.zeros(n)
+    pos = rng.uniform(1, 4) * SR
+    while pos < n:
+        t = temps(0.5)
+        coup = sum(np.sin(2 * np.pi * f * t) * np.exp(-t / dec) for f, dec in
+                   [(rng.uniform(2400, 3200), 0.12), (rng.uniform(4300, 5600), 0.06), (rng.uniform(6800, 7600), 0.03)])
+        poser(tasses, coup * rng.uniform(0.15, 0.4), pos)
+        pos += rng.uniform(5, 11) * SR
+    tasses = reverb(tasses, 0.6, rng, clair=0.4)
+    return 0.8 * rumeur + air + 0.25 * tasses
+
+
 AMBIANCES = {
     'vent': vent,
     'ruisseau': ruisseau,
@@ -295,6 +339,8 @@ AMBIANCES = {
     'gare': gare,
     'pluie': pluie,
     'vagues': vagues,
+    'horloge': horloge,
+    'terrasse': terrasse,
 }
 
 
