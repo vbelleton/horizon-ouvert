@@ -422,8 +422,8 @@
     { id: 'frise', nom: 'La frise', sous: 'L’histoire dans l’ordre', signe: '⧗', actif: true, teinte: C.or },
     { id: 'langues', nom: 'Langues', sous: 'Phrases en anglais', signe: 'Aa', actif: true, teinte: C.cyan },
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
-    { id: 'cieux', nom: 'Cieux Ouverts', sous: 'Ouvrir la VR', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
-    { id: 'poum', nom: 'Poum Tchak', sous: 'Ouvrir la VR', signe: '♪', actif: true, teinte: C.or, lien: 'https://vbelleton.github.io/poum-tchak/' },
+    { id: 'cieux', nom: 'Cieux Ouverts', sous: 'La vie spirituelle', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
+    { id: 'poum', nom: 'Poum Tchak', sous: 'La musique', signe: '♪', actif: true, teinte: C.cyan, lien: 'https://vbelleton.github.io/poum-tchak/' },
   ]
 
   let titreHub = null
@@ -436,15 +436,15 @@
     finAnnonce = setTimeout(() => maj(titreHub, { date }), 3500)
   }
 
-  // Les familles de portails. Un portail qui n'est rangé nulle part va dans
-  // « Ailleurs » s'il ouvre un autre site, sinon dans « Discerner » : une salle
-  // ajoutée sans être rangée apparaît quand même.
+  // Les familles de portails. Cieux Ouverts et Poum Tchak sont d'autres sites,
+  // mais ils se rangent comme les autres salles : rien ne les distingue, on y
+  // passe comme on entre dans une salle. Un portail rangé nulle part va dans
+  // « Discerner » : une salle ajoutée sans être rangée apparaît quand même.
   const FAMILLES = [
     { nom: 'S’informer', ids: ['actualites', 'observatoire', 'gare'] },
     { nom: 'Apprendre', ids: ['apprendre', 'classe', 'frise', 'langues', 'udemy'] },
-    { nom: 'Pratiquer', ids: ['exercer', 'entrainement', 'dessin'] },
-    { nom: 'Discerner', ids: ['silence', 'domaines', 'patrimoine', 'cap'] },
-    { nom: 'Ailleurs', ids: ['cieux', 'poum'] },
+    { nom: 'Pratiquer', ids: ['exercer', 'entrainement', 'dessin', 'poum'] },
+    { nom: 'Discerner', ids: ['silence', 'domaines', 'cieux', 'patrimoine', 'cap'] },
   ]
 
   function rangerPortails() {
@@ -453,7 +453,7 @@
     const ranges = new Set(FAMILLES.flatMap((f) => f.ids))
     for (const p of PORTAILS) {
       if (ranges.has(p.id)) continue
-      familles.find((f) => f.nom === (p.lien ? 'Ailleurs' : 'Discerner')).portails.push(p)
+      familles.find((f) => f.nom === 'Discerner').portails.push(p)
     }
     return familles.filter((f) => f.portails.length)
   }
@@ -482,7 +482,7 @@
     titreHub = plaque(s, { w: 4.4, h: 1.0, dessin: 'titre', donnees: { date: dateTxt, dateReelle: dateTxt }, position: '0 3.25 -4.6' })
 
     // Les portails, rangés par famille dans l'ordre de la méthode : s'informer,
-    // apprendre, pratiquer, discerner, puis les autres lieux. Un intitulé doré
+    // apprendre, pratiquer, discerner. Un intitulé doré
     // au-dessus de chaque famille, un vide entre deux familles : on voit d'un
     // coup d'œil où aller selon ce qu'on vient chercher.
     const familles = rangerPortails()
@@ -761,11 +761,25 @@
 
   // Une salle qui est un autre site (Cieux Ouverts, Poum Tchak) : on quitte le
   // Hub pour y aller. Dans le casque, on sort du mode VR d'abord.
-  function ouvrirLien(url) {
-    if (!/^https:\/\//.test(url)) return
+  // Passer sur un autre site (Cieux Ouverts, Poum Tchak) comme on change de
+  // salle : le son s'éteint en fondu, la vue s'assombrit, puis on y va.
+  let enPartance = false
+  async function ouvrirLien(url) {
+    if (!/^https:\/\//.test(url) || enPartance) return
+    enPartance = true
+    if (window.Ambiance) window.Ambiance.salle(null)
+    await fondu(0, 1, 450)
     if (scene.is('vr-mode')) scene.exitVR()
     window.location.href = url
   }
+  // Retour par le bouton Précédent : le navigateur peut rendre la page telle
+  // qu'on l'a laissée, voile noir compris. On rallume la salle et son son.
+  window.addEventListener('pageshow', (ev) => {
+    if (!ev.persisted || !enPartance) return
+    enPartance = false
+    if (window.Ambiance) window.Ambiance.salle(salleCourante)
+    fondu(1, 0, 380)
+  })
 
   // ---- Apprendre -----------------------------------------------------------------
   //

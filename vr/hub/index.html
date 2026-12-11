@@ -24,6 +24,8 @@
         padding: 12px 14px; -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
       }
       #aide b { color: #FFD166; font-weight: 600; }
+      #aide { transition: opacity 1.2s ease; }
+      #aide.discret { opacity: 0; pointer-events: none; }
       .a-enter-vr-button { right: 16px; bottom: 16px; }
     </style>
   </head>
@@ -73,5 +75,18 @@
     <script src="/hub/langues-phrases.js"></script>
     <script src="/hub/langues.js"></script>
     <script src="/hub/hub.js"></script>
+    <script>
+      // L'aide sert au premier pas. Une fois qu'on a bougé ou cliqué, elle s'efface
+      // pour laisser toute la place à la scène (elle cachait le bouton Retour).
+      ;(function () {
+        const aide = document.getElementById('aide')
+        let prevu = 0
+        const effacer = () => {
+          if (prevu) return
+          prevu = setTimeout(() => aide.classList.add('discret'), 6000)
+        }
+        ;['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, effacer, { once: true, passive: true }))
+      })()
+    </script>
   </body>
 </html>
