@@ -138,11 +138,15 @@
     // Assez bas et assez près pour ne pas cacher les étiquettes des portails derrière.
     g.setAttribute('position', '0 0.62 -1.45')
     g.setAttribute('rotation', '-50 0 0')
+    // Le panneau s'attrape (gâchette latérale au casque, clic maintenu à l'ordinateur)
+    // et reste là où on le pose.
+    g.setAttribute('attrapable', 'id: hall')
     salle.appendChild(g)
 
     const LARGEUR = 0.62
     const PAS = 0.66
-    plaque(g, { w: 2.78, h: 1.2, dessin: 'hallFond', position: '0 0.22 -0.01' })
+    const fond = plaque(g, { w: 2.78, h: 1.2, dessin: 'hallFond', position: '0 0.22 -0.01' })
+    fond.dataset.poignee = '1'
     plaque(g, { w: 2.6, h: 0.14, dessin: 'hallTitre', position: '0 0.72 0' })
     const vide = composer({})
     const colonnes = vide.map((col, i) => {

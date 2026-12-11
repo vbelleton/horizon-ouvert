@@ -32,11 +32,13 @@
       h: { type: 'number', default: 0.5 },
       dessin: { type: 'string' },
       forme: { type: 'string', default: 'plan' }, // plan | disque
+      ppm: { type: 'number', default: 0 }, // pixels par mètre ; 0 : la valeur du Hub
     },
     init() {
+      const ppm = this.data.ppm || PPM
       this.canvas = document.createElement('canvas')
-      this.canvas.width = Math.round(this.data.w * PPM)
-      this.canvas.height = Math.round(this.data.h * PPM)
+      this.canvas.width = Math.round(this.data.w * ppm)
+      this.canvas.height = Math.round(this.data.h * ppm)
       this.texture = new THREE.CanvasTexture(this.canvas)
       this.texture.colorSpace = THREE.SRGBColorSpace
       this.texture.anisotropy = 4
@@ -68,6 +70,134 @@
       this.el.addEventListener('mouseenter', () => o.scale.copy(base).multiplyScalar(1.05))
       this.el.addEventListener('mouseleave', () => o.scale.copy(base))
     },
+  })
+
+  // ---------------------------------------------------------------------------
+  // Attraper et déplacer un objet (le panneau du hall, le livre).
+  //
+  // - Au casque : gâchette latérale (grip) en visant l'objet ; il suit la main,
+  //   et reste là où on le lâche.
+  // - Sur ordinateur : clic maintenu sur l'objet et glisser.
+  // La place est retenue dans ce navigateur, objet par objet.
+  // ---------------------------------------------------------------------------
+
+  const CLE_PLACES = 'horizon-ouvert.places.v1'
+  let places = {}
+  let placesLisibles = true
+  try {
+    const brut = localStorage.getItem(CLE_PLACES)
+    if (brut) places = JSON.parse(brut)
+    if (!places || typeof places !== 'object') throw new Error('format')
+  } catch (e) {
+    placesLisibles = false
+    places = {}
+    console.warn('[hub] places des objets illisibles, elles ne seront pas modifiées', e)
+  }
+  let finGlisse = 0 // un glisser qui se termine ne doit pas compter comme un clic
+  let tenu = null // { el, main } ou { el, souris: true, distance }
+
+  AFRAME.registerComponent('attrapable', {
+    schema: { id: { type: 'string' }, retenir: { type: 'boolean', default: true } },
+    init() {
+      const o = this.el.object3D
+      o.rotation.order = 'YXZ' // le cap d'abord, puis l'inclinaison : l'objet reste lisible
+      this.origine = { p: o.position.clone(), r: o.rotation.clone() }
+      const sauve = this.data.retenir && places[this.data.id]
+      if (sauve && Array.isArray(sauve.p) && Array.isArray(sauve.r)) {
+        o.position.fromArray(sauve.p)
+        o.rotation.set(sauve.r[0], sauve.r[1], sauve.r[2], 'YXZ')
+      }
+    },
+    // Revenir à la place de départ (le livre, à chaque nouvel article).
+    remettre() {
+      const o = this.el.object3D
+      if (tenu && tenu.el === this.el) lacher()
+      o.position.copy(this.origine.p)
+      o.rotation.copy(this.origine.r)
+    },
+    tick() {
+      if (!tenu || tenu.el !== this.el || !tenu.souris) return
+      const r = document.getElementById('camera').components.raycaster
+      if (!r || !r.raycaster) return
+      const ray = r.raycaster.ray
+      const o = this.el.object3D
+      const monde = ray.origin.clone().addScaledVector(ray.direction, tenu.distance)
+      o.parent.worldToLocal(monde)
+      o.position.copy(monde)
+      // Toujours tourné vers la personne, avec son inclinaison d'origine.
+      const cam = new THREE.Vector3()
+      document.getElementById('camera').object3D.getWorldPosition(cam)
+      o.parent.worldToLocal(cam)
+      o.rotation.y = Math.atan2(cam.x - o.position.x, cam.z - o.position.z)
+    },
+  })
+
+  function retenirPlace(el) {
+    const c = el.components.attrapable
+    if (!c || !c.data.retenir || !placesLisibles) return
+    const o = el.object3D
+    places[c.data.id] = { p: o.position.toArray().map((v) => Math.round(v * 1000) / 1000), r: [o.rotation.x, o.rotation.y, o.rotation.z] }
+    try { localStorage.setItem(CLE_PLACES, JSON.stringify(places)) } catch (e) { /* stockage indisponible */ }
+  }
+
+  // Garde l'objet à portée : ni sous le sol, ni hors d'atteinte.
+  function borner(o) {
+    o.position.y = Math.min(2.6, Math.max(0.2, o.position.y))
+    const h = Math.hypot(o.position.x, o.position.z)
+    if (h > 4) { o.position.x *= 4 / h; o.position.z *= 4 / h }
+    if (h < 0.3 && h > 0) { o.position.x *= 0.3 / h; o.position.z *= 0.3 / h }
+  }
+
+  function attraperDans(main, el) {
+    tenu = { el, main }
+    main.object3D.attach(el.object3D)
+  }
+
+  function lacher() {
+    if (!tenu) return
+    const { el, main } = tenu
+    tenu = null
+    finGlisse = performance.now()
+    if (main) {
+      // On le repose dans sa salle, là où la main l'a laissé.
+      el.parentEl.object3D.attach(el.object3D)
+      const o = el.object3D
+      const yaw = new THREE.Euler().setFromQuaternion(o.quaternion, 'YXZ')
+      o.rotation.set(yaw.x, yaw.y, 0, 'YXZ')
+    }
+    borner(el.object3D)
+    retenirPlace(el)
+    const cam = document.getElementById('camera')
+    cam.setAttribute('look-controls', 'enabled', true)
+  }
+
+  // Sur ordinateur : appui sur un objet attrapable, puis glisser de quelques pixels.
+  let appui = null // { el, x, y }
+  document.addEventListener('mousedown', (ev) => {
+    const cam = document.getElementById('camera')
+    if (!ev.detail || ev.detail.cursorEl !== cam || !ev.target.closest) return
+    const el = ev.target.closest('[attrapable]')
+    if (!el) return
+    appui = { el }
+    // La vue ne tourne pas pendant qu'on tient un objet.
+    cam.setAttribute('look-controls', 'enabled', false)
+  })
+  let souris = null
+  window.addEventListener('pointerdown', (ev) => { souris = { x: ev.clientX, y: ev.clientY } })
+  window.addEventListener('pointermove', (ev) => {
+    if (!appui || tenu || !souris) return
+    if (Math.hypot(ev.clientX - souris.x, ev.clientY - souris.y) < 6) return
+    const cam = new THREE.Vector3()
+    document.getElementById('camera').object3D.getWorldPosition(cam)
+    const ici = new THREE.Vector3()
+    appui.el.object3D.getWorldPosition(ici)
+    tenu = { el: appui.el, souris: true, distance: Math.max(0.5, cam.distanceTo(ici)) }
+  })
+  window.addEventListener('pointerup', () => {
+    const cam = document.getElementById('camera')
+    if (tenu && tenu.souris) lacher()
+    else if (appui) cam.setAttribute('look-controls', 'enabled', true)
+    appui = null
   })
 
   function rect(ctx, x, y, w, h, r, fond, trait) {
@@ -134,6 +264,7 @@
       el.addEventListener('click', (ev) => {
         // Un même appui peut arriver deux fois (curseur + gâchette) : on n'en prend qu'un.
         const t = performance.now()
+        if (t - finGlisse < 300) return // c'était un glisser, pas un clic
         if (t - dernier < 450) return
         dernier = t
         clic(ev)
@@ -145,6 +276,8 @@
 
   function maj(el, donnees) {
     el.donnees = Object.assign(el.donnees || {}, donnees)
+    // Un objet fait de plusieurs toiles (le livre) se redessine lui-même.
+    if (el.surMaj) el.surMaj(el.donnees)
     // Pas encore initialisée : init() dessinera avec les données à jour.
     const t = el.components && el.components.toile
     if (t && t.canvas) t.redessiner()
@@ -2363,6 +2496,10 @@
       s.querySelectorAll('[data-clic]').forEach((el) => {
         el.classList.toggle('cliquable', id === salleCourante && el.dataset.clic === '1')
       })
+      // Les poignées : ce qu'on peut viser pour attraper un objet, sans que ce soit un bouton.
+      s.querySelectorAll('[data-poignee]').forEach((el) => {
+        el.classList.toggle('poignee', id === salleCourante && el.dataset.poignee === '1' && el.object3D.visible)
+      })
     }
   }
 
@@ -2401,6 +2538,17 @@
       }
       main.addEventListener('triggerdown', viser)
       main.addEventListener('selectstart', viser)
+      // Gâchette latérale : attraper ce que le rayon vise, s'il s'attrape.
+      const attraper = () => {
+        if (tenu) return
+        const r = main.components.raycaster
+        const candidats = [...((r && r.intersectedEls) || []), ...survole]
+        const cible = candidats.map((e) => e.closest && e.closest('[attrapable]')).find(Boolean)
+        if (cible && cible.object3D.visible) attraperDans(main, cible)
+      }
+      const relacher = () => { if (tenu && tenu.main === main) lacher() }
+      main.addEventListener('gripdown', attraper)
+      main.addEventListener('gripup', relacher)
       // Bouton menu (et X / Y sur les manettes Quest) : recentrer.
       ;['menudown', 'xbuttondown', 'ybuttondown'].forEach((nom) => main.addEventListener(nom, recentrer))
     })

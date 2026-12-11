@@ -33,6 +33,7 @@
     <div id="aide">
       <b>Le Hub</b> · Fais glisser pour regarder autour de toi, clique sur un portail pour entrer.
       Sur le casque : bouton <b>VR</b> en bas à droite, puis vise avec la manette et appuie sur la gâchette.
+      Le panneau du hall se déplace : clic maintenu et glisser (au casque, gâchette latérale).
       Le son d’ambiance se coupe avec le bouton <b>Son</b> du hall, ou la touche <b>M</b>.
     </div>
 
@@ -50,12 +51,12 @@
       <!-- Le corps de la personne : on bouge le « rig » pour changer de salle. -->
       <a-entity id="rig" position="0 0 0">
         <a-entity id="camera" camera="near: 0.05" look-controls="magicWindowTrackingEnabled: false" position="0 1.6 0"
-          cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cliquable">
+          cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cliquable, .poignee">
           <a-entity id="voile" geometry="primitive: sphere; radius: 0.4" visible="false"
             material="color: #0B1020; side: back; transparent: true; opacity: 0; depthTest: false; shader: flat"></a-entity>
         </a-entity>
-        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
-        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
+        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable, .poignee; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
+        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable, .poignee; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
       </a-entity>
 
       <!-- Les salles sont construites par hub.js -->
