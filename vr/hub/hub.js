@@ -726,6 +726,7 @@
   let cartes = [] // [{ el, nouvelle }]
   let une = null // { el, nouvelle }
   let lecture, boutonRetour, nouvelleOuverte = null
+  let livre = null // le livre vivant (livre.js), s'il est chargé
   const boutonsLecture = {}
 
   // Découpe un texte en pages qui tiennent dans le panneau de lecture.
@@ -774,8 +775,14 @@
       })
     })
 
-    // Le panneau de lecture, devant soi, caché tant qu'on n'a rien choisi.
-    lecture = plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
+    // Le livre, devant soi, caché tant qu'on n'a rien choisi. On tourne ses pages
+    // en touchant la page de droite (avancer) ou de gauche (revenir).
+    // Sans livre.js, l'ancien panneau de lecture.
+    const pasUnGlisser = (f) => () => { if (performance.now() - finGlisse > 300) f() }
+    livre = window.LIVRE
+      ? window.LIVRE.creer(s, { C, SANS, SERIF, DESSINS }, { suivante: pasUnGlisser(pageSuivante), precedente: pasUnGlisser(pagePrecedente) })
+      : null
+    lecture = livre ? livre.el : plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
     const def = [
       ['video', '▶ Vidéo', true, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.video)],
       ['avant', '◂ Avant', false, pagePrecedente],
@@ -784,7 +791,9 @@
       ['fermer', 'Fermer', false, fermer],
     ]
     for (const [id, texte, plein, clic] of def) {
-      boutonsLecture[id] = plaque(s, { w: 0.5, h: 0.18, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.9 -1.98', clic })
+      boutonsLecture[id] = livre
+        ? plaque(s, { w: 0.3, h: 0.1, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.8 -0.8', rotation: '-40 0 0', clic })
+        : plaque(s, { w: 0.5, h: 0.18, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.9 -1.98', clic })
     }
     boutonRetour = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.55 -2.6', rotation: '-35 0 0', clic: () => allerA('hub') })
     montrerLecture(false)
@@ -805,13 +814,14 @@
       fermer: oui,
     }
     const ids = Object.keys(utiles).filter((id) => utiles[id])
-    const pas = 0.53
+    const pas = livre ? 0.32 : 0.53
     ids.forEach((id, i) => boutonsLecture[id].object3D.position.x = (i - (ids.length - 1) / 2) * pas)
     for (const [id, el] of Object.entries(boutonsLecture)) {
       el.setAttribute('visible', utiles[id])
       el.dataset.clic = utiles[id] ? '1' : ''
     }
-    lecture.setAttribute('visible', oui)
+    if (livre) livre.montrer(oui)
+    else lecture.setAttribute('visible', oui)
     // Une chose à la fois : on referme l'article avant de quitter la salle.
     boutonRetour.setAttribute('visible', !oui)
     boutonRetour.dataset.clic = oui ? '' : '1'
@@ -824,6 +834,7 @@
     lues.add(n.lien)
     maj(carte.el, { lue: true })
     const morceaux = enPages(n.texte || n.resume, 620)
+    if (livre) livre.ouvrir()
     maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1, complet: false }))
     maj(boutonsLecture.suite, { texte: 'Suite ▸' })
     montrerLecture(true)
