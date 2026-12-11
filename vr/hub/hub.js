@@ -424,6 +424,7 @@
     { id: 'cap', nom: 'Le Cap', sous: 'Garder le cap', signe: '➶', actif: true, teinte: C.or },
     { id: 'cieux', nom: 'Cieux Ouverts', sous: 'La vie spirituelle', signe: '✝', actif: true, teinte: C.or, lien: 'https://www.cieuxouverts.bzh/vr' },
     { id: 'poum', nom: 'Poum Tchak', sous: 'La musique', signe: '♪', actif: true, teinte: C.cyan, lien: 'https://vbelleton.github.io/poum-tchak/' },
+    { id: 'site', nom: 'Mon site', sous: 'vbelleton.github.io', signe: '⌂', actif: true, teinte: C.cyan, lien: 'https://vbelleton.github.io' },
   ]
 
   let titreHub = null
@@ -444,7 +445,7 @@
     { nom: 'S’informer', ids: ['actualites', 'observatoire', 'gare'] },
     { nom: 'Apprendre', ids: ['apprendre', 'classe', 'frise', 'langues', 'udemy'] },
     { nom: 'Pratiquer', ids: ['exercer', 'entrainement', 'dessin', 'poum'] },
-    { nom: 'Discerner', ids: ['silence', 'domaines', 'cieux', 'patrimoine', 'cap'] },
+    { nom: 'Discerner', ids: ['silence', 'domaines', 'cieux', 'site', 'patrimoine', 'cap'] },
   ]
 
   function rangerPortails() {
