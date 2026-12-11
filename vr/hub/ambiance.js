@@ -18,6 +18,7 @@
   const SONS = {
     hub: 'vent',
     frise: 'horloge',
+    carriere: 'piece',
     langues: 'terrasse',
     domaines: 'ruisseau',
     observatoire: 'nuit',
