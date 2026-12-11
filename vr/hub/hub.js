@@ -307,7 +307,7 @@
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
     ctx.font = `600 ${H * 0.042}px ${SANS}`
-    ctx.fillText([d.source, ilYa(d.publie), d.pages > 1 ? `page ${d.page + 1} sur ${d.pages}` : ''].filter(Boolean).join(' · '), m, H * 0.1)
+    ctx.fillText([d.source, ilYa(d.publie), d.complet ? 'article entier' : '', d.pages > 1 ? `page ${d.page + 1} sur ${d.pages}` : ''].filter(Boolean).join(' · '), m, H * 0.1)
     ctx.fillStyle = C.texte
     let y = H * 0.2
     if (d.page === 0) {
@@ -645,8 +645,9 @@
     lecture = plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
     const def = [
       ['video', '▶ Vidéo', true, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.video)],
+      ['avant', '◂ Avant', false, pagePrecedente],
       ['suite', 'Suite ▸', true, pageSuivante],
-      ['article', 'Article', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien)],
+      ['article', 'Sur le site ↗', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien)],
       ['fermer', 'Fermer', false, fermer],
     ]
     for (const [id, texte, plein, clic] of def) {
@@ -665,12 +666,13 @@
     const n = nouvelleOuverte
     const utiles = {
       video: oui && !!(n && n.video),
+      avant: oui && lecture.donnees.pages > 1 && lecture.donnees.page > 0,
       suite: oui && !!(lecture.donnees.pages > 1),
       article: oui,
       fermer: oui,
     }
     const ids = Object.keys(utiles).filter((id) => utiles[id])
-    const pas = 0.56
+    const pas = 0.53
     ids.forEach((id, i) => boutonsLecture[id].object3D.position.x = (i - (ids.length - 1) / 2) * pas)
     for (const [id, el] of Object.entries(boutonsLecture)) {
       el.setAttribute('visible', utiles[id])
@@ -689,17 +691,49 @@
     lues.add(n.lien)
     maj(carte.el, { lue: true })
     const morceaux = enPages(n.texte || n.resume, 620)
-    maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1 }))
+    maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1, complet: false }))
     maj(boutonsLecture.suite, { texte: 'Suite ▸' })
+    montrerLecture(true)
+    chargerArticle(n)
+  }
+
+  // Le texte entier de l'article, lu par le serveur sur le site du journal :
+  // de quoi lire jusqu'au bout sans sortir du casque. S'il ne vient pas (article
+  // réservé aux abonnés, réseau), on garde le texte du flux, sans rien dire.
+  async function chargerArticle(n) {
+    if (!n.lien) return
+    try {
+      const res = await fetch('/api/article?url=' + encodeURIComponent(n.lien), { headers: { accept: 'application/json' } })
+      if (!res.ok) return
+      const { paragraphes } = await res.json()
+      const texte = (paragraphes || []).join(' ')
+      // Entre-temps, on a pu fermer l'article ou en ouvrir un autre.
+      if (nouvelleOuverte !== n || texte.length <= (n.texte || n.resume || '').length) return
+      const morceaux = enPages(texte, 620)
+      const page = Math.min(lecture.donnees.page || 0, morceaux.length - 1)
+      maj(lecture, { morceaux, page, pages: morceaux.length, complet: true })
+      majBoutonsPages()
+    } catch (e) { /* le texte du flux reste */ }
+  }
+
+  function majBoutonsPages() {
+    const d = lecture.donnees
+    maj(boutonsLecture.suite, { texte: d.page === d.pages - 1 ? '↺ Début' : 'Suite ▸' })
     montrerLecture(true)
   }
 
   function pageSuivante() {
     const d = lecture.donnees
     if (!d || d.pages < 2) return
-    const page = (d.page + 1) % d.pages
-    maj(lecture, { page })
-    maj(boutonsLecture.suite, { texte: page === d.pages - 1 ? '↺ Début' : 'Suite ▸' })
+    maj(lecture, { page: (d.page + 1) % d.pages })
+    majBoutonsPages()
+  }
+
+  function pagePrecedente() {
+    const d = lecture.donnees
+    if (!d || d.page < 1) return
+    maj(lecture, { page: d.page - 1 })
+    majBoutonsPages()
   }
 
   function fermer() {
