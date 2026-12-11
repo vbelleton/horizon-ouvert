@@ -952,11 +952,21 @@
 
   // Une salle qui est un autre site (Cieux Ouverts, Poum Tchak) : on quitte le
   // Hub pour y aller. Dans le casque, on sort du mode VR d'abord.
-  // Passer sur un autre site (Cieux Ouverts, Poum Tchak) comme on change de
-  // salle : le son s'éteint en fondu, la vue s'assombrit, puis on y va.
+  // Passer sur un autre site (Cieux Ouverts, Poum Tchak).
+  // - Hors du mode VR (le Hub est une fenêtre, sur le Quest ou un ordinateur) :
+  //   le site s'ouvre dans une nouvelle fenêtre, à côté ; le Hub reste là.
+  // - En VR : comme on change de salle, le son s'éteint en fondu, la vue
+  //   s'assombrit, puis on y va (le casque ne sait pas montrer une autre page
+  //   dans la scène).
   let enPartance = false
   async function ouvrirLien(url) {
     if (!/^https:\/\//.test(url) || enPartance) return
+    if (!scene.is('vr-mode')) {
+      // Tout de suite, dans le geste : sinon le navigateur bloque la fenêtre.
+      // (Avec « noopener », window.open renvoie toujours null : on coupe le lien après.)
+      const fenetre = window.open(url, '_blank')
+      if (fenetre) { try { fenetre.opener = null } catch (e) { /* déjà coupé */ } return }
+    }
     enPartance = true
     if (window.Ambiance) window.Ambiance.salle(null)
     await fondu(0, 1, 450)
