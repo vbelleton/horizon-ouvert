@@ -599,10 +599,9 @@
     let actif = null
     pointes.forEach((v) => { if (v) actif = v })
     if (!actif) { curseur.visible = false; return }
-    const racine = document.getElementById('salle-dessin')
-    if (!racine) return
+    if (!supportEl) return
     const local = actif.point.clone()
-    racine.object3D.worldToLocal(local)
+    supportEl.object3D.worldToLocal(local)
     curseur.position.set(local.x, local.y, local.z + 0.02)
     // Au moins 1,4 cm de rayon, sinon la pointe disparaît à cette distance.
     curseur.scale.setScalar(Math.max((actif.px / 2) * (2.4 / TOILE_W), 0.014))
@@ -612,8 +611,16 @@
 
   // La gomme peint la couleur du fond, plus large que le pinceau.
   // Outil de la toile : pinceau, gomme ou remplir (pot de peinture).
-  const OUTILS_TOILE = ['pinceau', 'gomme', 'remplir']
+  // Ligne, rectangle, ellipse : d'un coin à l'autre, en tenant la gâchette.
+  // Pipette : prend la couleur visée sur la toile.
+  const OUTILS_TOILE = ['pinceau', 'gomme', 'remplir', 'ligne', 'rectangle', 'ellipse', 'pipette']
+  const OUTILS_FORMES = ['ligne', 'rectangle', 'ellipse']
   let outil = 'pinceau'
+  // Correction automatique : un trait qui ressemble à une droite, un cercle, un
+  // rectangle ou un triangle devient cette forme, nette (formes.js).
+  const CORRECTION_CLE = 'horizon-ouvert.toile.correction.v1'
+  let correctionOn = true
+  try { correctionOn = localStorage.getItem(CORRECTION_CLE) !== 'non' } catch (e) { /* stockage indisponible */ }
   let gommeOn = false
   const encreTrait = () => (gommeOn ? FONDS[fondToile] : couleurToile)
   const tailleTrait = () => (gommeOn ? PINCEAUX_PX[tailleIdx] * 2.5 + 12 : PINCEAUX_PX[tailleIdx])
@@ -681,22 +688,29 @@
   }
 
   // Construit la toile dans la salle de dessin.
+  let supportEl = null
   function toile(salle) {
     creerToileCanvas()
+    // La toile et son cadre sur un même support, qu'on attrape (gâchette latérale
+    // au casque, clic maintenu à l'ordinateur) pour la rapprocher ou la pencher.
+    supportEl = document.createElement('a-entity')
+    supportEl.setAttribute('position', '0 1.65 -2.6')
+    supportEl.setAttribute('attrapable', 'id: toile-bd')
+    salle.appendChild(supportEl)
     toileEl = document.createElement('a-plane')
     toileEl.setAttribute('class', 'cliquable')
     toileEl.setAttribute('width', '2.4')
     toileEl.setAttribute('height', '1.5')
-    toileEl.setAttribute('position', '0 1.65 -2.6')
     toileEl.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
-    salle.appendChild(toileEl)
+    supportEl.appendChild(toileEl)
     // Un cadre fin derrière la toile, pour qu'on voie où elle commence.
     const cadre = document.createElement('a-plane')
     cadre.setAttribute('width', '2.46')
     cadre.setAttribute('height', '1.56')
-    cadre.setAttribute('position', '0 1.65 -2.612')
+    cadre.setAttribute('position', '0 0 -0.012')
     cadre.setAttribute('material', { shader: 'flat', color: '#56607A', side: 'double' })
-    salle.appendChild(cadre)
+    cadre.dataset.poignee = '1'
+    supportEl.appendChild(cadre)
     toileEl.addEventListener('loaded', () => {
       const mat = toileEl.getObject3D('mesh') && toileEl.getObject3D('mesh').material
       if (!mat) return
@@ -704,8 +718,8 @@
       toileTex.colorSpace = AFRAME.THREE.SRGBColorSpace
       mat.map = toileTex; mat.needsUpdate = true
     })
-    // Curseur : une bague de la couleur et de la taille de la pointe.
-    const racine = salle.object3D
+    // Curseur : une bague de la couleur et de la taille de la pointe, sur le support.
+    const racine = supportEl.object3D
     curseur = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 32), new THREE.MeshBasicMaterial({ color: couleurToile, transparent: true, opacity: 0.9, depthTest: false }))
     curseur.visible = false
     racine.add(curseur)
@@ -876,6 +890,13 @@
     if (!pf || e.gomme || !e.entree || annulations[annulations.length - 1] !== e.entree) return
     const morceaux = e.morceaux.filter((m) => m.length >= 3)
     if (!morceaux.length || morceaux.length !== e.morceaux.length) return
+    const forme = correctionOn && window.FORMES && morceaux.length === 1 ? window.FORMES.reconnaitre(morceaux[0]) : null
+    if (forme) {
+      toileCtx.drawImage(e.entree.snap, 0, 0)
+      window.FORMES.tracer(toileCtx, forme, e.px, e.encre)
+      if (toileTex) toileTex.needsUpdate = true
+      return
+    }
     toileCtx.drawImage(e.entree.snap, 0, 0)
     toileCtx.fillStyle = e.encre
     morceaux.forEach((m) => {
@@ -1160,6 +1181,20 @@
         if (v0 && toileCtx && bulleIdx > 0) { poserBulle(v0); return }
         if (v0 && toileCtx && texteArme()) { poserTexte(v0); return }
         if (v0 && toileCtx && outil === 'remplir') { remplir(v0); return }
+        if (v0 && toileCtx && outil === 'pipette') {
+          const px = toileCtx.getImageData(Math.floor(v0.x), Math.floor(v0.y), 1, 1).data
+          choisirCouleur('#' + [px[0], px[1], px[2]].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase())
+          outil = 'pinceau'
+          gommeOn = false
+          if (window.DESSIN.surEtat) window.DESSIN.surEtat()
+          return
+        }
+        if (v0 && toileCtx && OUTILS_FORMES.includes(outil)) {
+          const entree = { t: 'toile', snap: copieToile() }
+          noter(entree)
+          this.surForme = { a: [v0.x, v0.y], entree, encre: couleurToile, px: PINCEAUX_PX[tailleIdx] }
+          return
+        }
         if (v0 && toileCtx) {
           const entree = { t: 'toile', snap: copieToile() }
           noter(entree)
@@ -1183,6 +1218,7 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
+        if (this.surForme) { this.surForme = null; sauverToile(); return }
         if (this.surToile) { encrer(this.surToile); this.surToile = null; sauverToile(); return }
         if (this.surPlanche) {
           const e = this.surPlanche
@@ -1219,6 +1255,16 @@
       if (toileEl && window.__hub && window.__hub.salles() === 'dessin') {
         const v = modeAirOn ? null : visee(this.el)
         pointe(this.el, v ? v.point : null, tailleTrait())
+        if (this.surForme) {
+          // La forme suit la main : on repart de la toile d'avant, à chaque image.
+          if (v) {
+            const f = this.surForme
+            toileCtx.drawImage(f.entree.snap, 0, 0)
+            window.FORMES.tracer(toileCtx, window.FORMES.formeOutil(outil, f.a, [v.x, v.y]), f.px, f.encre)
+            if (toileTex) toileTex.needsUpdate = true
+          }
+          return
+        }
         if (this.surToile) {
           const m = this.surToile.morceaux
           if (v) {
@@ -1301,6 +1347,25 @@
       return outil
     },
     outil() { return outil },
+    // Un outil précis, depuis la boîte à outils.
+    choisirOutil(nom) {
+      if (!OUTILS_TOILE.includes(nom)) return outil
+      outil = nom
+      gommeOn = nom === 'gomme'
+      if (window.DESSIN.surEtat) window.DESSIN.surEtat()
+      return outil
+    },
+    OUTILS_TOILE,
+    // Correction automatique des traits : sans argument, bascule. Retenue.
+    correction(v) {
+      correctionOn = v === undefined ? !correctionOn : !!v
+      try { localStorage.setItem(CORRECTION_CLE, correctionOn ? 'oui' : 'non') } catch (e) { /* stockage indisponible */ }
+      return correctionOn
+    },
+    correctionActive() { return correctionOn },
+    // La taille du pinceau, par son rang (0 fin, 1 moyen, 2 gros).
+    choisirTaille(i) { if (TAILLES[i]) tailleIdx = i; return TAILLES[tailleIdx].nom },
+    taille() { return tailleIdx },
     // Clavier du casque : ajoute une lettre, efface la dernière, ou renvoie le texte.
     taper(ch) {
       if (ch === '⌫') texteCasque = texteCasque.slice(0, -1)

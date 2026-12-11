@@ -1988,6 +1988,64 @@
 
   // Une seule note, d'une ligne, entre le titre et les boutons de la BD : elle dit ce qui
   // vient de se passer (bulle posée, planche enregistrée, import refusé).
+  // Une case de la boîte à outils de l'atelier : une icône dessinée au trait, son
+  // nom dessous ; l'outil en main est plein (cyan).
+  DESSINS.outilBD = (ctx, W, H, d) => {
+    if (d.actif) rect(ctx, 4, 4, W - 8, H - 8, H * 0.18, C.cyan, null)
+    else verre(ctx, 4, 4, W - 8, H - 8, H * 0.18, { accent: C.cyan })
+    const encre = d.actif ? C.nuit : C.texte
+    ctx.strokeStyle = encre
+    ctx.fillStyle = encre
+    ctx.lineWidth = W * 0.045
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    const cx = W / 2
+    const cy = H * 0.42
+    const r = W * 0.2
+    ctx.beginPath()
+    switch (d.icone) {
+      case 'pinceau':
+        ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r * 0.3, cy + r * 0.3); ctx.stroke()
+        ctx.beginPath(); ctx.ellipse(cx - r * 0.55, cy + r * 0.55, r * 0.32, r * 0.2, -Math.PI / 4, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'gomme':
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(-Math.PI / 4)
+        ctx.strokeRect(-r, -r * 0.45, r * 2, r * 0.9); ctx.fillRect(-r, -r * 0.45, r * 0.7, r * 0.9); ctx.restore()
+        break
+      case 'remplir':
+        ctx.moveTo(cx - r, cy - r * 0.2); ctx.lineTo(cx, cy - r); ctx.lineTo(cx + r * 0.8, cy - r * 0.2); ctx.lineTo(cx - r * 0.1, cy + r * 0.7); ctx.closePath(); ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx + r * 0.95, cy + r * 0.55, r * 0.25, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'ligne':
+        ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx + r, cy - r); ctx.stroke()
+        break
+      case 'rectangle':
+        ctx.strokeRect(cx - r, cy - r * 0.7, r * 2, r * 1.4)
+        break
+      case 'ellipse':
+        ctx.ellipse(cx, cy, r, r * 0.7, 0, 0, Math.PI * 2); ctx.stroke()
+        break
+      case 'pipette':
+        ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx + r * 0.4, cy - r * 0.4); ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx + r * 0.6, cy - r * 0.6, r * 0.38, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'taille':
+        ctx.arc(cx, cy, d.rayon * W, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'correction':
+        // Un trait tremblé qui devient une ligne droite.
+        ctx.moveTo(cx - r, cy + r * 0.2)
+        for (let i = 1; i <= 6; i++) ctx.lineTo(cx - r + (i * r) / 6, cy + r * 0.2 + (i % 2 ? -1 : 1) * r * 0.18)
+        ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(cx + r * 0.1, cy - r * 0.35); ctx.lineTo(cx + r, cy - r * 0.35); ctx.stroke()
+        break
+    }
+    ctx.textAlign = 'center'
+    ctx.fillStyle = encre
+    ctx.font = `500 ${H * 0.17}px ${SANS}`
+    ctx.fillText(d.nom || '', W / 2, H * 0.88)
+  }
+
   DESSINS.note = (ctx, W, H, d) => {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -2139,20 +2197,48 @@
         avertir(s, 'Tape ton texte en haut de l’écran, puis clique dans la bulle.')
       }
     } })
-    const NOMS_OUTILS = { pinceau: 'Pinceau', gomme: 'Gomme', remplir: 'Remplir' }
-    const AIDE_OUTILS = {
-      pinceau: '',
-      gomme: 'Gomme : elle peint la couleur du fond. Prends une couleur pour revenir au pinceau.',
-      remplir: 'Remplir : vise une zone fermée (une case, un vêtement) et appuie. La couleur vient de la palette.',
-    }
-    const outilB = plaque(s, { ...B, donnees: { texte: 'Pinceau' }, position: H(0.62), clic: () => {
-      const o = window.DESSIN.outilSuivant()
-      maj(outilB, { texte: NOMS_OUTILS[o], plein: o !== 'pinceau' })
-      avertir(s, AIDE_OUTILS[o])
-    } })
+    // La boîte à outils, à gauche de la toile : un bouton par outil, comme dans
+    // les logiciels de dessin. L'outil en main est plein.
+    const OUTILS_BD = [
+      { id: 'pinceau', nom: 'Pinceau', aide: '' },
+      { id: 'gomme', nom: 'Gomme', aide: 'Gomme : elle peint la couleur du fond. Prends une couleur pour revenir au pinceau.' },
+      { id: 'remplir', nom: 'Remplir', aide: 'Remplir : vise une zone fermée (une case, un vêtement) et appuie. La couleur vient de la palette.' },
+      { id: 'pipette', nom: 'Pipette', aide: 'Pipette : vise une couleur sur la toile et appuie. Le pinceau la prend.' },
+      { id: 'ligne', nom: 'Ligne', aide: 'Ligne : appuie au départ, tiens la gâchette, relâche à l’arrivée.' },
+      { id: 'rectangle', nom: 'Rectangle', aide: 'Rectangle : appuie sur un coin, tiens, relâche sur le coin opposé.' },
+      { id: 'ellipse', nom: 'Ellipse', aide: 'Ellipse : appuie sur un coin, tiens, relâche sur le coin opposé.' },
+    ]
+    const TAILLES_BD = [{ nom: 'Fin', rayon: 0.05 }, { nom: 'Moyen', rayon: 0.1 }, { nom: 'Gros', rayon: 0.16 }]
+    const T_OUTIL = 0.17
+    const PAS_OUTIL = 0.19
+    const caseOutil = (col, rang) => `${-1.55 + col * PAS_OUTIL} ${2.3 - rang * PAS_OUTIL} -2.56`
+    const casesOutils = OUTILS_BD.map((o, i) => plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: o.id, nom: o.nom, actif: o.id === 'pinceau' },
+      position: caseOutil(i % 2, Math.floor(i / 2)),
+      clic: () => { window.DESSIN.choisirOutil(o.id); avertir(s, o.aide) },
+    }))
+    const rangTailles = Math.ceil(OUTILS_BD.length / 2) + 0.3
+    const casesTailles = TAILLES_BD.map((t, i) => plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'taille', rayon: t.rayon, nom: t.nom, actif: i === window.DESSIN.taille() },
+      position: caseOutil(i % 2, rangTailles + Math.floor(i / 2)),
+      clic: () => { window.DESSIN.choisirTaille(i); window.DESSIN.surEtat() },
+    }))
+    // La correction automatique des traits : une droite, un cercle, un rectangle
+    // tracés à main levée deviennent nets.
+    const correction = plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'correction', nom: 'Corriger', actif: window.DESSIN.correctionActive() },
+      position: caseOutil(1, rangTailles + 1),
+      clic: () => {
+        const oui = window.DESSIN.correction()
+        maj(correction, { actif: oui })
+        avertir(s, oui ? 'Correction : une droite, un cercle, un rectangle ou un triangle tracés à main levée deviennent nets.' : 'Correction arrêtée : tes traits restent tels que tu les traces.')
+      },
+    })
     window.DESSIN.surEtat = () => {
       const o = window.DESSIN.outil()
-      maj(outilB, { texte: NOMS_OUTILS[o], plein: o !== 'pinceau' })
+      casesOutils.forEach((el, i) => maj(el, { actif: OUTILS_BD[i].id === o }))
+      casesTailles.forEach((el, i) => maj(el, { actif: i === window.DESSIN.taille() }))
+      maj(pinceau, { texte: 'Pinceau : ' + ['fin', 'moyen', 'gros'][window.DESSIN.taille()] })
     }
     plaque(s, { ...B, donnees: { texte: '↓ Emporter', plein: true }, position: H(1.24), clic: () => {
       window.DESSIN.enregistrerPlanche().then((n) => avertir(s, n > 1
@@ -2173,10 +2259,10 @@
     }
 
     // Colonne de gauche : les outils de la toile.
-    const G = (y) => `-1.9 ${y} -2.4`
+    const G = (y) => `-2.2 ${y} -2.25`
     const rotG = '0 30 0'
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Annuler' }, position: G(2.25), rotation: rotG, clic: () => window.DESSIN.annuler() })
-    const pinceau = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: G(1.93), rotation: rotG, clic: () => maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }) })
+    const pinceau = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: G(1.93), rotation: rotG, clic: () => { maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }); window.DESSIN.surEtat() } })
     const fond = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Fond : sombre' }, position: G(1.61), rotation: rotG, clic: () => maj(fond, { texte: 'Fond : ' + window.DESSIN.basculerFond() }) })
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer la toile' }, position: G(1.29), rotation: rotG, clic: () => window.DESSIN.effacerToile() })
     const importer = () => ouvrirImport(s)
