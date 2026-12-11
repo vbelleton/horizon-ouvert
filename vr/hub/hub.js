@@ -108,6 +108,19 @@
     return y
   }
 
+  // Découpe un texte en lignes qui tiennent dans la largeur, entre deux mots.
+  function couper(ctx, texte, largeur) {
+    const mots = String(texte || '').split(/\s+/).filter(Boolean)
+    const lignes = []
+    let ligne = ''
+    for (const mot of mots) {
+      const essai = ligne ? ligne + ' ' + mot : mot
+      if (ctx.measureText(essai).width > largeur && ligne) { lignes.push(ligne); ligne = mot } else ligne = essai
+    }
+    if (ligne) lignes.push(ligne)
+    return lignes
+  }
+
   function plaque(parent, { w, h, dessin, donnees, position, rotation, clic, forme }) {
     const el = document.createElement('a-entity')
     el.donnees = donnees || {}
@@ -944,16 +957,24 @@
     ctx.fillText(d.heure || '', W - m, H * 0.13)
     ctx.textAlign = 'left'
     const lignes = d.lignes || []
-    // Chaque titre sur deux lignes au plus, coupé entre deux mots (jamais au milieu d'un mot).
-    lignes.forEach((l, i) => {
-      const y = H * 0.26 + i * H * 0.145
+    // Chaque titre en entier, coupé entre deux mots, jamais tronqué : un départ
+    // qui ne tient plus en bas du tableau n'est pas affiché du tout.
+    const colonne = H * 0.3
+    const largeur = W - m * 2 - colonne
+    const interligne = H * 0.068
+    let y = H * 0.27
+    for (const l of lignes) {
+      ctx.font = `${H * 0.056}px ${SANS}`
+      const morceaux = couper(ctx, l.titre, largeur)
+      if (y + (morceaux.length - 1) * interligne > H - m * 0.6) break
       ctx.fillStyle = C.or
-      ctx.font = `600 ${H * 0.055}px ${SANS}`
+      ctx.font = `600 ${H * 0.056}px ${SANS}`
       ctx.fillText(l.heure, m, y)
       ctx.fillStyle = C.texte
-      ctx.font = `${H * 0.055}px ${SANS}`
-      paragraphe(ctx, l.titre, m + H * 0.34, y, W - m * 2 - H * 0.34, H * 0.062, 2)
-    })
+      ctx.font = `${H * 0.056}px ${SANS}`
+      morceaux.forEach((t, k) => ctx.fillText(t, m + colonne, y + k * interligne))
+      y += morceaux.length * interligne + H * 0.04
+    }
     if (!lignes.length) {
       ctx.fillStyle = C.doux
       ctx.font = `${H * 0.07}px ${SANS}`
@@ -1524,8 +1545,8 @@
     banc.setAttribute('width', '1.8'); banc.setAttribute('height', '0.08'); banc.setAttribute('depth', '0.5')
     banc.setAttribute('color', V.banc)
     s.appendChild(banc)
-    // Tableau des départs, sur le pilier de droite.
-    const tableau = plaque(s, { w: 2.6, h: 1.7, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '-2.6 2.1 -7.8' })
+    // Tableau des départs, suspendu au-dessus du quai, assez près pour être lu.
+    const tableau = plaque(s, { w: 3.0, h: 1.8, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '0 1.85 -4.4' })
     // Retour au Hub.
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
 
