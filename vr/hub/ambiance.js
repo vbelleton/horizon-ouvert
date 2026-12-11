@@ -17,6 +17,8 @@
   // Salle → son. Absent ou null : pas de son.
   const SONS = {
     hub: 'vent',
+    frise: 'horloge',
+    langues: 'terrasse',
     domaines: 'ruisseau',
     observatoire: 'nuit',
     actualites: 'matin',
@@ -32,7 +34,7 @@
     silence: null,
   }
   // Volume de chaque son (0 à 1), à l'oreille : plus bas là où l'on lit ou calcule.
-  const VOLUMES = { vent: 0.5, ruisseau: 0.45, nuit: 0.4, matin: 0.4, feu: 0.45, piece: 0.35, gare: 0.45, pluie: 0.35, vagues: 0.55 }
+  const VOLUMES = { vent: 0.5, ruisseau: 0.45, nuit: 0.4, matin: 0.4, feu: 0.45, piece: 0.35, gare: 0.45, pluie: 0.35, vagues: 0.55, horloge: 0.35, terrasse: 0.35 }
   const VOLUME_GENERAL = 0.6
   const FONDU = 2.0 // secondes, entre deux salles
   const CLE = 'horizon-ouvert.son.v1'
