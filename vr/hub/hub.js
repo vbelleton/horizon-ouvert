@@ -2039,6 +2039,58 @@
         ctx.stroke()
         ctx.beginPath(); ctx.moveTo(cx + r * 0.1, cy - r * 0.35); ctx.lineTo(cx + r, cy - r * 0.35); ctx.stroke()
         break
+      case 'plume': {
+        // Un trait plein, effilé aux deux bouts.
+        ctx.moveTo(cx - r, cy + r * 0.5)
+        ctx.quadraticCurveTo(cx, cy - r * 1.1, cx + r, cy + r * 0.1)
+        ctx.quadraticCurveTo(cx, cy - r * 0.5, cx - r, cy + r * 0.5)
+        ctx.fill()
+        break
+      }
+      case 'crayon':
+        ctx.save(); ctx.lineWidth = W * 0.02
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath(); ctx.moveTo(cx - r, cy + r * 0.4 + i * 2); ctx.quadraticCurveTo(cx, cy - r * 0.6 + i * 2, cx + r, cy + i * 2); ctx.stroke()
+        }
+        ctx.restore()
+        break
+      case 'feutre':
+        ctx.save(); ctx.lineWidth = W * 0.1; ctx.globalAlpha = 0.8
+        ctx.moveTo(cx - r, cy + r * 0.4); ctx.quadraticCurveTo(cx, cy - r * 0.6, cx + r, cy); ctx.stroke()
+        ctx.restore()
+        break
+      case 'aero': {
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.1)
+        g.addColorStop(0, encre); g.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = g
+        ctx.arc(cx, cy, r * 1.1, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        break
+      }
+      case 'symetrie':
+        // Deux demi-cœurs de part et d'autre d'un axe.
+        ctx.save(); ctx.setLineDash([W * 0.04, W * 0.04]); ctx.lineWidth = W * 0.02
+        ctx.moveTo(cx, cy - r * 1.1); ctx.lineTo(cx, cy + r * 1.1); ctx.stroke(); ctx.restore()
+        ctx.beginPath()
+        ctx.moveTo(cx - r * 0.2, cy - r * 0.6); ctx.lineTo(cx - r, cy); ctx.lineTo(cx - r * 0.2, cy + r * 0.6)
+        ctx.moveTo(cx + r * 0.2, cy - r * 0.6); ctx.lineTo(cx + r, cy); ctx.lineTo(cx + r * 0.2, cy + r * 0.6)
+        ctx.stroke()
+        break
+      case 'lissage':
+        // Une vague douce.
+        ctx.moveTo(cx - r, cy)
+        ctx.bezierCurveTo(cx - r * 0.5, cy - r * 0.9, cx + r * 0.5, cy + r * 0.9, cx + r, cy)
+        ctx.stroke()
+        break
+      case 'annuler':
+      case 'refaire': {
+        const sens = d.icone === 'annuler' ? 1 : -1
+        ctx.arc(cx, cy + r * 0.2, r * 0.75, sens < 0 ? Math.PI * 1.9 : Math.PI * 1.1, sens < 0 ? Math.PI * 1.1 : Math.PI * 1.9, sens < 0)
+        ctx.stroke()
+        const px = cx - sens * r * 0.75 * Math.cos(Math.PI * 0.1)
+        const py = cy + r * 0.2 - r * 0.75 * Math.sin(Math.PI * 0.1)
+        ctx.beginPath(); ctx.moveTo(px - sens * r * 0.35, py - r * 0.05); ctx.lineTo(px, py + r * 0.35); ctx.lineTo(px + sens * r * 0.25, py - r * 0.25); ctx.fill()
+        break
+      }
     }
     ctx.textAlign = 'center'
     ctx.fillStyle = encre
@@ -2234,9 +2286,54 @@
         avertir(s, oui ? 'Correction : une droite, un cercle, un rectangle ou un triangle tracés à main levée deviennent nets.' : 'Correction arrêtée : tes traits restent tels que tu les traces.')
       },
     })
+    // À droite de la toile, l'autre moitié de la boîte : les pinceaux, puis les aides
+    // (symétrie, lissage), puis annuler et refaire.
+    const PINCEAUX_BD = [
+      { id: 'plume', nom: 'Plume', aide: 'Plume : épaisse au milieu, fine aux deux bouts, comme à l’encre.' },
+      { id: 'crayon', nom: 'Crayon', aide: 'Crayon : un trait fin avec du grain, pour esquisser.' },
+      { id: 'feutre', nom: 'Feutre', aide: 'Feutre : un trait régulier, un peu transparent. Repasse pour foncer.' },
+      { id: 'aero', nom: 'Aérographe', aide: 'Aérographe : un nuage doux, pour les ombres et le ciel. Repasse pour foncer.' },
+    ]
+    const caseDroite = (col, rang) => `${1.36 + col * PAS_OUTIL} ${2.3 - rang * PAS_OUTIL} -2.56`
+    const casesPinceaux = PINCEAUX_BD.map((o, i) => plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: o.id, nom: o.nom, actif: o.id === window.DESSIN.pinceau() },
+      position: caseDroite(i % 2, Math.floor(i / 2)),
+      clic: () => { window.DESSIN.choisirPinceau(o.id); avertir(s, o.aide) },
+    }))
+    const symetrie = plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'symetrie', nom: 'Symétrie', actif: window.DESSIN.symetrieActive() },
+      position: caseDroite(0, 2.8),
+      clic: () => {
+        const oui = window.DESSIN.symetrie()
+        maj(symetrie, { actif: oui })
+        avertir(s, oui ? 'Symétrie : ce que tu traces d’un côté du fil se trace aussi de l’autre. Pratique pour un visage.' : 'Symétrie arrêtée.')
+      },
+    })
+    const lissage = plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'lissage', nom: 'Lisser', actif: window.DESSIN.lissageActive() },
+      position: caseDroite(1, 2.8),
+      clic: () => {
+        const oui = window.DESSIN.lissage()
+        maj(lissage, { actif: oui })
+        avertir(s, oui ? 'Lissage : le trait suit ta main avec un peu de retard, et les tremblements disparaissent. Va doucement.' : 'Lissage arrêté : le trait suit ta main tout de suite.')
+      },
+    })
+    plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'annuler', nom: 'Annuler' },
+      position: caseDroite(0, 4.0),
+      clic: () => window.DESSIN.annuler(),
+    })
+    plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'refaire', nom: 'Refaire' },
+      position: caseDroite(1, 4.0),
+      clic: () => { if (!window.DESSIN.refaire()) avertir(s, 'Rien à refaire : Refaire rend ce que tu viens d’annuler sur la toile.') },
+    })
     window.DESSIN.surEtat = () => {
       const o = window.DESSIN.outil()
       casesOutils.forEach((el, i) => maj(el, { actif: OUTILS_BD[i].id === o }))
+      casesPinceaux.forEach((el, i) => maj(el, { actif: o === 'pinceau' && PINCEAUX_BD[i].id === window.DESSIN.pinceau() }))
+      maj(symetrie, { actif: window.DESSIN.symetrieActive() })
+      maj(lissage, { actif: window.DESSIN.lissageActive() })
       casesTailles.forEach((el, i) => maj(el, { actif: i === window.DESSIN.taille() }))
       maj(pinceau, { texte: 'Pinceau : ' + ['fin', 'moyen', 'gros'][window.DESSIN.taille()] })
     }
@@ -2270,7 +2367,7 @@
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Saisir un mot' }, position: G(0.65), rotation: rotG, clic: () => { if (window.DESSIN.saisirMot() === 'casque') avertir(s, 'Le mot se tape sur ordinateur. Sur casque, pas encore de clavier.') } })
 
     // Colonne de droite, sous la palette : le dessin dans l'air (option), par couches.
-    const D = (y) => `1.9 ${y} -2.4`
+    const D = (y) => `2.15 ${y} -2.4`
     const rotD = '0 -30 0'
     const air = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Air : non' }, position: D(1.62), rotation: rotD, clic: () => maj(air, { texte: 'Air : ' + (window.DESSIN.airActif() ? 'oui' : 'non') }) })
     const couleur = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: D(1.3), rotation: rotD, clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
