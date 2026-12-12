@@ -77,6 +77,8 @@
     iss: null, // { lat, lon, altitude, vitesse }
     trajet: [], // positions passées de la Station [[lat, lon], ...]
     seismes: null, // [{ m, lieu, t, lat, lon }]
+    // Une source qui échoue le dit (au lieu d'afficher « arrive… » pour toujours) ; elle est réessayée.
+    echec: { iss: false, seismes: false, meteo: false },
   }
   const abonnes = new Set()
   const prevenir = () => abonnes.forEach((f) => { try { f(etat) } catch (e) { console.warn('[direct]', e) } })
@@ -126,7 +128,8 @@
         vent: c.wind_speed_10m, mot: motMeteo(c.weather_code), heure: Date.now(),
       }
       prevenir()
-    } catch (e) { console.warn('[direct] météo indisponible', e) }
+      etat.echec.meteo = false
+    } catch (e) { etat.echec.meteo = true; console.warn('[direct] météo indisponible', e); prevenir(); setTimeout(lireMeteo, 60000) }
   }
 
   // ---- Station spatiale et séismes ---------------------------------------------
@@ -138,8 +141,9 @@
       etat.iss = { lat: d.latitude, lon: d.longitude, altitude: d.altitude, vitesse: d.velocity }
       etat.trajet.push([d.latitude, d.longitude])
       if (etat.trajet.length > 140) etat.trajet.shift()
+      etat.echec.iss = false
       prevenir()
-    } catch (e) { console.warn('[direct] position de la Station indisponible', e) }
+    } catch (e) { etat.echec.iss = true; console.warn('[direct] position de la Station indisponible', e); prevenir() }
   }
   // Les 50 dernières minutes de trajet, pour voir tout de suite la courbe de l'orbite.
   async function lireTrajet() {
@@ -158,8 +162,9 @@
         m: f.properties.mag, lieu: f.properties.place || '', t: f.properties.time,
         lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1],
       })).filter((s) => typeof s.m === 'number')
+      etat.echec.seismes = false
       prevenir()
-    } catch (e) { console.warn('[direct] séismes indisponibles', e) }
+    } catch (e) { etat.echec.seismes = true; console.warn('[direct] séismes indisponibles', e); prevenir(); setTimeout(lireSeismes, 120000) }
   }
 
   // ---- Le ciel ----------------------------------------------------------------
@@ -494,7 +499,9 @@
   function texteVue(vue) {
     if (vue === 0) {
       const i = etat.iss
-      if (!i) return ['La position de la Station spatiale arrive…', 'Elle fait le tour de la Terre en 92 minutes.']
+      if (!i) return etat.echec.iss
+        ? ['La position de la Station spatiale n’est pas disponible pour l’instant.', 'On réessaie toutes les quelques secondes.']
+        : ['La position de la Station spatiale arrive…', 'Elle fait le tour de la Terre en 92 minutes.']
       const ou = surTerre(i.lat, i.lon) ? 'des terres' : 'l’océan'
       const lat = `${nombre(Math.abs(i.lat))}° ${i.lat >= 0 ? 'N' : 'S'}`
       const lon = `${nombre(Math.abs(i.lon))}° ${i.lon >= 0 ? 'E' : 'O'}`
@@ -505,7 +512,9 @@
     }
     if (vue === 1) {
       const s = etat.seismes
-      if (!s) return ['Les séismes des dernières 24 heures arrivent…', 'Source : USGS, l’institut d’études géologiques des États-Unis.']
+      if (!s) return etat.echec.seismes
+        ? ['Les séismes ne sont pas disponibles pour l’instant.', 'Source : USGS. On réessaie dans quelques minutes.']
+        : ['Les séismes des dernières 24 heures arrivent…', 'Source : USGS, l’institut d’études géologiques des États-Unis.']
       const fort = s.slice().sort((a, b) => b.m - a.m)[0]
       return [
         `${s.length} séismes de magnitude 2,5 ou plus en 24 heures : la Terre bouge tous les jours, surtout autour du Pacifique.`,
@@ -518,7 +527,8 @@
     const m = etat.meteo
     return [
       `Lever du soleil à ${fmtHeure(lc.lever)}, coucher à ${fmtHeure(lc.coucher)}. Lune : ${A.nomPhase(l.phase)}, éclairée à ${Math.round(l.eclairee * 100)} %.`,
-      m ? `À ${LIEU.nom} : ${nombre(m.temperature)} °C, ${m.mot}, vent ${nombre(m.vent)} km/h. Le ciel du Hub suit ce temps-là (Open-Meteo).` : `La météo de ${LIEU.nom} arrive…`,
+      m ? `À ${LIEU.nom} : ${nombre(m.temperature)} °C, ${m.mot}, vent ${nombre(m.vent)} km/h. Le ciel du Hub suit ce temps-là (Open-Meteo).`
+        : etat.echec.meteo ? `La météo de ${LIEU.nom} n’est pas disponible pour l’instant.` : `La météo de ${LIEU.nom} arrive…`,
     ]
   }
 
