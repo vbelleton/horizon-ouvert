@@ -251,10 +251,10 @@
     return lignes
   }
 
-  function plaque(parent, { w, h, dessin, donnees, position, rotation, clic, forme }) {
+  function plaque(parent, { w, h, dessin, donnees, position, rotation, clic, forme, ppm }) {
     const el = document.createElement('a-entity')
     el.donnees = donnees || {}
-    el.setAttribute('toile', { w, h, dessin, forme: forme || 'plan' })
+    el.setAttribute('toile', { w, h, dessin, forme: forme || 'plan', ppm: ppm || 0 })
     if (position) el.setAttribute('position', position)
     if (rotation) el.setAttribute('rotation', rotation)
     if (clic) {
@@ -2647,12 +2647,14 @@
 
   function construireObservatoire() {
     const s = nouvelleSalle('observatoire')
-    plaque(s, { w: 3.0, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Touche une fenêtre : elle s’ouvre dans un onglet.' } })
+    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; sur les côtés, des caméras qui s’ouvrent dans un onglet.' } })
+    // Au centre : la carte de la Terre en direct (jour et nuit, Station spatiale, séismes).
+    if (window.DIRECT) window.DIRECT.carte(s, OUTILS, { position: '0 1.75 -2.7' })
     CAMERAS.forEach((c, i) => {
-      const angle = (i - (CAMERAS.length - 1) / 2) * 26
-      const { position, rotation } = surCercle(angle, 3.8, 0)
+      const angle = [-64, -40, 40, 64][i] ?? (i - (CAMERAS.length - 1) / 2) * 26
+      const { position, rotation } = surCercle(angle, 3.6, 0)
       plaque(s, {
-        w: 1.6, h: 1.1, dessin: 'camera',
+        w: 1.3, h: 0.9, dessin: 'camera',
         position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
         donnees: c, clic: () => ouvrirDehors(c.lien),
       })
@@ -2795,6 +2797,7 @@
     if (window.Ambiance) window.Ambiance.salle(id)
     salles[id].emit('entree-salle', null, false)
     poserCiel(id)
+    if (window.DIRECT) window.DIRECT.salle(id)
     if (id !== 'actualites' && lecture) fermer()
     rafraichirCliquables()
     history.replaceState(null, '', id === 'hub' ? location.pathname : '#' + id)
@@ -2807,6 +2810,8 @@
 
   function demarrer() {
     scene.object3D.add(sphereCiel)
+    // Le ciel suit l'heure et la météo réelles (direct.js).
+    if (window.DIRECT) window.DIRECT.installerCiel(scene, sphereCiel, THREE)
     tourEl = construireTour(scene)
     construireHub()
     construireActualites()
