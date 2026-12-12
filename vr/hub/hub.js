@@ -32,11 +32,13 @@
       h: { type: 'number', default: 0.5 },
       dessin: { type: 'string' },
       forme: { type: 'string', default: 'plan' }, // plan | disque
+      ppm: { type: 'number', default: 0 }, // pixels par mètre ; 0 : la valeur du Hub
     },
     init() {
+      const ppm = this.data.ppm || PPM
       this.canvas = document.createElement('canvas')
-      this.canvas.width = Math.round(this.data.w * PPM)
-      this.canvas.height = Math.round(this.data.h * PPM)
+      this.canvas.width = Math.round(this.data.w * ppm)
+      this.canvas.height = Math.round(this.data.h * ppm)
       this.texture = new THREE.CanvasTexture(this.canvas)
       this.texture.colorSpace = THREE.SRGBColorSpace
       this.texture.anisotropy = 4
@@ -68,6 +70,134 @@
       this.el.addEventListener('mouseenter', () => o.scale.copy(base).multiplyScalar(1.05))
       this.el.addEventListener('mouseleave', () => o.scale.copy(base))
     },
+  })
+
+  // ---------------------------------------------------------------------------
+  // Attraper et déplacer un objet (le panneau du hall, le livre).
+  //
+  // - Au casque : gâchette latérale (grip) en visant l'objet ; il suit la main,
+  //   et reste là où on le lâche.
+  // - Sur ordinateur : clic maintenu sur l'objet et glisser.
+  // La place est retenue dans ce navigateur, objet par objet.
+  // ---------------------------------------------------------------------------
+
+  const CLE_PLACES = 'horizon-ouvert.places.v1'
+  let places = {}
+  let placesLisibles = true
+  try {
+    const brut = localStorage.getItem(CLE_PLACES)
+    if (brut) places = JSON.parse(brut)
+    if (!places || typeof places !== 'object') throw new Error('format')
+  } catch (e) {
+    placesLisibles = false
+    places = {}
+    console.warn('[hub] places des objets illisibles, elles ne seront pas modifiées', e)
+  }
+  let finGlisse = 0 // un glisser qui se termine ne doit pas compter comme un clic
+  let tenu = null // { el, main } ou { el, souris: true, distance }
+
+  AFRAME.registerComponent('attrapable', {
+    schema: { id: { type: 'string' }, retenir: { type: 'boolean', default: true } },
+    init() {
+      const o = this.el.object3D
+      o.rotation.order = 'YXZ' // le cap d'abord, puis l'inclinaison : l'objet reste lisible
+      this.origine = { p: o.position.clone(), r: o.rotation.clone() }
+      const sauve = this.data.retenir && places[this.data.id]
+      if (sauve && Array.isArray(sauve.p) && Array.isArray(sauve.r)) {
+        o.position.fromArray(sauve.p)
+        o.rotation.set(sauve.r[0], sauve.r[1], sauve.r[2], 'YXZ')
+      }
+    },
+    // Revenir à la place de départ (le livre, à chaque nouvel article).
+    remettre() {
+      const o = this.el.object3D
+      if (tenu && tenu.el === this.el) lacher()
+      o.position.copy(this.origine.p)
+      o.rotation.copy(this.origine.r)
+    },
+    tick() {
+      if (!tenu || tenu.el !== this.el || !tenu.souris) return
+      const r = document.getElementById('camera').components.raycaster
+      if (!r || !r.raycaster) return
+      const ray = r.raycaster.ray
+      const o = this.el.object3D
+      const monde = ray.origin.clone().addScaledVector(ray.direction, tenu.distance)
+      o.parent.worldToLocal(monde)
+      o.position.copy(monde)
+      // Toujours tourné vers la personne, avec son inclinaison d'origine.
+      const cam = new THREE.Vector3()
+      document.getElementById('camera').object3D.getWorldPosition(cam)
+      o.parent.worldToLocal(cam)
+      o.rotation.y = Math.atan2(cam.x - o.position.x, cam.z - o.position.z)
+    },
+  })
+
+  function retenirPlace(el) {
+    const c = el.components.attrapable
+    if (!c || !c.data.retenir || !placesLisibles) return
+    const o = el.object3D
+    places[c.data.id] = { p: o.position.toArray().map((v) => Math.round(v * 1000) / 1000), r: [o.rotation.x, o.rotation.y, o.rotation.z] }
+    try { localStorage.setItem(CLE_PLACES, JSON.stringify(places)) } catch (e) { /* stockage indisponible */ }
+  }
+
+  // Garde l'objet à portée : ni sous le sol, ni hors d'atteinte.
+  function borner(o) {
+    o.position.y = Math.min(2.6, Math.max(0.2, o.position.y))
+    const h = Math.hypot(o.position.x, o.position.z)
+    if (h > 4) { o.position.x *= 4 / h; o.position.z *= 4 / h }
+    if (h < 0.3 && h > 0) { o.position.x *= 0.3 / h; o.position.z *= 0.3 / h }
+  }
+
+  function attraperDans(main, el) {
+    tenu = { el, main }
+    main.object3D.attach(el.object3D)
+  }
+
+  function lacher() {
+    if (!tenu) return
+    const { el, main } = tenu
+    tenu = null
+    finGlisse = performance.now()
+    if (main) {
+      // On le repose dans sa salle, là où la main l'a laissé.
+      el.parentEl.object3D.attach(el.object3D)
+      const o = el.object3D
+      const yaw = new THREE.Euler().setFromQuaternion(o.quaternion, 'YXZ')
+      o.rotation.set(yaw.x, yaw.y, 0, 'YXZ')
+    }
+    borner(el.object3D)
+    retenirPlace(el)
+    const cam = document.getElementById('camera')
+    cam.setAttribute('look-controls', 'enabled', true)
+  }
+
+  // Sur ordinateur : appui sur un objet attrapable, puis glisser de quelques pixels.
+  let appui = null // { el, x, y }
+  document.addEventListener('mousedown', (ev) => {
+    const cam = document.getElementById('camera')
+    if (!ev.detail || ev.detail.cursorEl !== cam || !ev.target.closest) return
+    const el = ev.target.closest('[attrapable]')
+    if (!el) return
+    appui = { el }
+    // La vue ne tourne pas pendant qu'on tient un objet.
+    cam.setAttribute('look-controls', 'enabled', false)
+  })
+  let souris = null
+  window.addEventListener('pointerdown', (ev) => { souris = { x: ev.clientX, y: ev.clientY } })
+  window.addEventListener('pointermove', (ev) => {
+    if (!appui || tenu || !souris) return
+    if (Math.hypot(ev.clientX - souris.x, ev.clientY - souris.y) < 6) return
+    const cam = new THREE.Vector3()
+    document.getElementById('camera').object3D.getWorldPosition(cam)
+    const ici = new THREE.Vector3()
+    appui.el.object3D.getWorldPosition(ici)
+    tenu = { el: appui.el, souris: true, distance: Math.max(0.5, cam.distanceTo(ici)) }
+  })
+  window.addEventListener('pointerup', () => {
+    const cam = document.getElementById('camera')
+    if (tenu && tenu.souris) lacher()
+    else if (appui) cam.setAttribute('look-controls', 'enabled', true)
+    appui = null
   })
 
   function rect(ctx, x, y, w, h, r, fond, trait) {
@@ -108,10 +238,23 @@
     return y
   }
 
-  function plaque(parent, { w, h, dessin, donnees, position, rotation, clic, forme }) {
+  // Découpe un texte en lignes qui tiennent dans la largeur, entre deux mots.
+  function couper(ctx, texte, largeur) {
+    const mots = String(texte || '').split(/\s+/).filter(Boolean)
+    const lignes = []
+    let ligne = ''
+    for (const mot of mots) {
+      const essai = ligne ? ligne + ' ' + mot : mot
+      if (ctx.measureText(essai).width > largeur && ligne) { lignes.push(ligne); ligne = mot } else ligne = essai
+    }
+    if (ligne) lignes.push(ligne)
+    return lignes
+  }
+
+  function plaque(parent, { w, h, dessin, donnees, position, rotation, clic, forme, ppm }) {
     const el = document.createElement('a-entity')
     el.donnees = donnees || {}
-    el.setAttribute('toile', { w, h, dessin, forme: forme || 'plan' })
+    el.setAttribute('toile', { w, h, dessin, forme: forme || 'plan', ppm: ppm || 0 })
     if (position) el.setAttribute('position', position)
     if (rotation) el.setAttribute('rotation', rotation)
     if (clic) {
@@ -121,6 +264,7 @@
       el.addEventListener('click', (ev) => {
         // Un même appui peut arriver deux fois (curseur + gâchette) : on n'en prend qu'un.
         const t = performance.now()
+        if (t - finGlisse < 300) return // c'était un glisser, pas un clic
         if (t - dernier < 450) return
         dernier = t
         clic(ev)
@@ -132,6 +276,8 @@
 
   function maj(el, donnees) {
     el.donnees = Object.assign(el.donnees || {}, donnees)
+    // Un objet fait de plusieurs toiles (le livre) se redessine lui-même.
+    if (el.surMaj) el.surMaj(el.donnees)
     // Pas encore initialisée : init() dessinera avec les données à jour.
     const t = el.components && el.components.toile
     if (t && t.canvas) t.redessiner()
@@ -294,7 +440,7 @@
     ctx.textAlign = 'left'
     ctx.fillStyle = C.or
     ctx.font = `600 ${H * 0.042}px ${SANS}`
-    ctx.fillText([d.source, ilYa(d.publie), d.pages > 1 ? `page ${d.page + 1} sur ${d.pages}` : ''].filter(Boolean).join(' · '), m, H * 0.1)
+    ctx.fillText([d.source, ilYa(d.publie), d.complet ? 'article entier' : '', d.pages > 1 ? `page ${d.page + 1} sur ${d.pages}` : ''].filter(Boolean).join(' · '), m, H * 0.1)
     ctx.fillStyle = C.texte
     let y = H * 0.2
     if (d.page === 0) {
@@ -581,6 +727,7 @@
   let cartes = [] // [{ el, nouvelle }]
   let une = null // { el, nouvelle }
   let lecture, boutonRetour, nouvelleOuverte = null
+  let livre = null // le livre vivant (livre.js), s'il est chargé
   const boutonsLecture = {}
 
   // Découpe un texte en pages qui tiennent dans le panneau de lecture.
@@ -629,16 +776,25 @@
       })
     })
 
-    // Le panneau de lecture, devant soi, caché tant qu'on n'a rien choisi.
-    lecture = plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
+    // Le livre, devant soi, caché tant qu'on n'a rien choisi. On tourne ses pages
+    // en touchant la page de droite (avancer) ou de gauche (revenir).
+    // Sans livre.js, l'ancien panneau de lecture.
+    const pasUnGlisser = (f) => () => { if (performance.now() - finGlisse > 300) f() }
+    livre = window.LIVRE
+      ? window.LIVRE.creer(s, { C, SANS, SERIF, DESSINS }, { suivante: pasUnGlisser(pageSuivante), precedente: pasUnGlisser(pagePrecedente) })
+      : null
+    lecture = livre ? livre.el : plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
     const def = [
       ['video', '▶ Vidéo', true, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.video)],
+      ['avant', '◂ Avant', false, pagePrecedente],
       ['suite', 'Suite ▸', true, pageSuivante],
-      ['article', 'Article', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien)],
+      ['article', 'Sur le site ↗', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien)],
       ['fermer', 'Fermer', false, fermer],
     ]
     for (const [id, texte, plein, clic] of def) {
-      boutonsLecture[id] = plaque(s, { w: 0.5, h: 0.18, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.9 -1.98', clic })
+      boutonsLecture[id] = livre
+        ? plaque(s, { w: 0.3, h: 0.1, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.8 -0.8', rotation: '-40 0 0', clic })
+        : plaque(s, { w: 0.5, h: 0.18, dessin: 'bouton', donnees: { texte, plein }, position: '0 0.9 -1.98', clic })
     }
     boutonRetour = plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.55 -2.6', rotation: '-35 0 0', clic: () => allerA('hub') })
     montrerLecture(false)
@@ -653,18 +809,20 @@
     const n = nouvelleOuverte
     const utiles = {
       video: oui && !!(n && n.video),
+      avant: oui && lecture.donnees.pages > 1 && lecture.donnees.page > 0,
       suite: oui && !!(lecture.donnees.pages > 1),
       article: oui,
       fermer: oui,
     }
     const ids = Object.keys(utiles).filter((id) => utiles[id])
-    const pas = 0.56
+    const pas = livre ? 0.32 : 0.53
     ids.forEach((id, i) => boutonsLecture[id].object3D.position.x = (i - (ids.length - 1) / 2) * pas)
     for (const [id, el] of Object.entries(boutonsLecture)) {
       el.setAttribute('visible', utiles[id])
       el.dataset.clic = utiles[id] ? '1' : ''
     }
-    lecture.setAttribute('visible', oui)
+    if (livre) livre.montrer(oui)
+    else lecture.setAttribute('visible', oui)
     // Une chose à la fois : on referme l'article avant de quitter la salle.
     boutonRetour.setAttribute('visible', !oui)
     boutonRetour.dataset.clic = oui ? '' : '1'
@@ -677,17 +835,50 @@
     lues.add(n.lien)
     maj(carte.el, { lue: true })
     const morceaux = enPages(n.texte || n.resume, 620)
-    maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1 }))
+    if (livre) livre.ouvrir()
+    maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1, complet: false }))
     maj(boutonsLecture.suite, { texte: 'Suite ▸' })
+    montrerLecture(true)
+    chargerArticle(n)
+  }
+
+  // Le texte entier de l'article, lu par le serveur sur le site du journal :
+  // de quoi lire jusqu'au bout sans sortir du casque. S'il ne vient pas (article
+  // réservé aux abonnés, réseau), on garde le texte du flux, sans rien dire.
+  async function chargerArticle(n) {
+    if (!n.lien) return
+    try {
+      const res = await fetch('/api/article?url=' + encodeURIComponent(n.lien), { headers: { accept: 'application/json' } })
+      if (!res.ok) return
+      const { paragraphes } = await res.json()
+      const texte = (paragraphes || []).join(' ')
+      // Entre-temps, on a pu fermer l'article ou en ouvrir un autre.
+      if (nouvelleOuverte !== n || texte.length <= (n.texte || n.resume || '').length) return
+      const morceaux = enPages(texte, 620)
+      const page = Math.min(lecture.donnees.page || 0, morceaux.length - 1)
+      maj(lecture, { morceaux, page, pages: morceaux.length, complet: true })
+      majBoutonsPages()
+    } catch (e) { /* le texte du flux reste */ }
+  }
+
+  function majBoutonsPages() {
+    const d = lecture.donnees
+    maj(boutonsLecture.suite, { texte: d.page === d.pages - 1 ? '↺ Début' : 'Suite ▸' })
     montrerLecture(true)
   }
 
   function pageSuivante() {
     const d = lecture.donnees
     if (!d || d.pages < 2) return
-    const page = (d.page + 1) % d.pages
-    maj(lecture, { page })
-    maj(boutonsLecture.suite, { texte: page === d.pages - 1 ? '↺ Début' : 'Suite ▸' })
+    maj(lecture, { page: (d.page + 1) % d.pages })
+    majBoutonsPages()
+  }
+
+  function pagePrecedente() {
+    const d = lecture.donnees
+    if (!d || d.page < 1) return
+    maj(lecture, { page: d.page - 1 })
+    majBoutonsPages()
   }
 
   function fermer() {
@@ -762,11 +953,21 @@
 
   // Une salle qui est un autre site (Cieux Ouverts, Poum Tchak) : on quitte le
   // Hub pour y aller. Dans le casque, on sort du mode VR d'abord.
-  // Passer sur un autre site (Cieux Ouverts, Poum Tchak) comme on change de
-  // salle : le son s'éteint en fondu, la vue s'assombrit, puis on y va.
+  // Passer sur un autre site (Cieux Ouverts, Poum Tchak).
+  // - Hors du mode VR (le Hub est une fenêtre, sur le Quest ou un ordinateur) :
+  //   le site s'ouvre dans une nouvelle fenêtre, à côté ; le Hub reste là.
+  // - En VR : comme on change de salle, le son s'éteint en fondu, la vue
+  //   s'assombrit, puis on y va (le casque ne sait pas montrer une autre page
+  //   dans la scène).
   let enPartance = false
   async function ouvrirLien(url) {
     if (!/^https:\/\//.test(url) || enPartance) return
+    if (!scene.is('vr-mode')) {
+      // Tout de suite, dans le geste : sinon le navigateur bloque la fenêtre.
+      // (Avec « noopener », window.open renvoie toujours null : on coupe le lien après.)
+      const fenetre = window.open(url, '_blank')
+      if (fenetre) { try { fenetre.opener = null } catch (e) { /* déjà coupé */ } return }
+    }
     enPartance = true
     if (window.Ambiance) window.Ambiance.salle(null)
     await fondu(0, 1, 450)
@@ -945,16 +1146,24 @@
     ctx.fillText(d.heure || '', W - m, H * 0.13)
     ctx.textAlign = 'left'
     const lignes = d.lignes || []
-    // Chaque titre sur deux lignes au plus, coupé entre deux mots (jamais au milieu d'un mot).
-    lignes.forEach((l, i) => {
-      const y = H * 0.26 + i * H * 0.145
+    // Chaque titre en entier, coupé entre deux mots, jamais tronqué : un départ
+    // qui ne tient plus en bas du tableau n'est pas affiché du tout.
+    const colonne = H * 0.3
+    const largeur = W - m * 2 - colonne
+    const interligne = H * 0.068
+    let y = H * 0.27
+    for (const l of lignes) {
+      ctx.font = `${H * 0.056}px ${SANS}`
+      const morceaux = couper(ctx, l.titre, largeur)
+      if (y + (morceaux.length - 1) * interligne > H - m * 0.6) break
       ctx.fillStyle = C.or
-      ctx.font = `600 ${H * 0.055}px ${SANS}`
+      ctx.font = `600 ${H * 0.056}px ${SANS}`
       ctx.fillText(l.heure, m, y)
       ctx.fillStyle = C.texte
-      ctx.font = `${H * 0.055}px ${SANS}`
-      paragraphe(ctx, l.titre, m + H * 0.34, y, W - m * 2 - H * 0.34, H * 0.062, 2)
-    })
+      ctx.font = `${H * 0.056}px ${SANS}`
+      morceaux.forEach((t, k) => ctx.fillText(t, m + colonne, y + k * interligne))
+      y += morceaux.length * interligne + H * 0.04
+    }
     if (!lignes.length) {
       ctx.fillStyle = C.doux
       ctx.font = `${H * 0.07}px ${SANS}`
@@ -1525,8 +1734,8 @@
     banc.setAttribute('width', '1.8'); banc.setAttribute('height', '0.08'); banc.setAttribute('depth', '0.5')
     banc.setAttribute('color', V.banc)
     s.appendChild(banc)
-    // Tableau des départs, sur le pilier de droite.
-    const tableau = plaque(s, { w: 2.6, h: 1.7, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '-2.6 2.1 -7.8' })
+    // Tableau des départs, suspendu au-dessus du quai, assez près pour être lu.
+    const tableau = plaque(s, { w: 3.0, h: 1.8, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '0 1.85 -4.4' })
     // Retour au Hub.
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
 
@@ -1780,6 +1989,116 @@
 
   // Une seule note, d'une ligne, entre le titre et les boutons de la BD : elle dit ce qui
   // vient de se passer (bulle posée, planche enregistrée, import refusé).
+  // Une case de la boîte à outils de l'atelier : une icône dessinée au trait, son
+  // nom dessous ; l'outil en main est plein (cyan).
+  DESSINS.outilBD = (ctx, W, H, d) => {
+    if (d.actif) rect(ctx, 4, 4, W - 8, H - 8, H * 0.18, C.cyan, null)
+    else verre(ctx, 4, 4, W - 8, H - 8, H * 0.18, { accent: C.cyan })
+    const encre = d.actif ? C.nuit : C.texte
+    ctx.strokeStyle = encre
+    ctx.fillStyle = encre
+    ctx.lineWidth = W * 0.045
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    const cx = W / 2
+    const cy = H * 0.42
+    const r = W * 0.2
+    ctx.beginPath()
+    switch (d.icone) {
+      case 'pinceau':
+        ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r * 0.3, cy + r * 0.3); ctx.stroke()
+        ctx.beginPath(); ctx.ellipse(cx - r * 0.55, cy + r * 0.55, r * 0.32, r * 0.2, -Math.PI / 4, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'gomme':
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(-Math.PI / 4)
+        ctx.strokeRect(-r, -r * 0.45, r * 2, r * 0.9); ctx.fillRect(-r, -r * 0.45, r * 0.7, r * 0.9); ctx.restore()
+        break
+      case 'remplir':
+        ctx.moveTo(cx - r, cy - r * 0.2); ctx.lineTo(cx, cy - r); ctx.lineTo(cx + r * 0.8, cy - r * 0.2); ctx.lineTo(cx - r * 0.1, cy + r * 0.7); ctx.closePath(); ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx + r * 0.95, cy + r * 0.55, r * 0.25, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'ligne':
+        ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx + r, cy - r); ctx.stroke()
+        break
+      case 'rectangle':
+        ctx.strokeRect(cx - r, cy - r * 0.7, r * 2, r * 1.4)
+        break
+      case 'ellipse':
+        ctx.ellipse(cx, cy, r, r * 0.7, 0, 0, Math.PI * 2); ctx.stroke()
+        break
+      case 'pipette':
+        ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx + r * 0.4, cy - r * 0.4); ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx + r * 0.6, cy - r * 0.6, r * 0.38, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'taille':
+        ctx.arc(cx, cy, d.rayon * W, 0, Math.PI * 2); ctx.fill()
+        break
+      case 'correction':
+        // Un trait tremblé qui devient une ligne droite.
+        ctx.moveTo(cx - r, cy + r * 0.2)
+        for (let i = 1; i <= 6; i++) ctx.lineTo(cx - r + (i * r) / 6, cy + r * 0.2 + (i % 2 ? -1 : 1) * r * 0.18)
+        ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(cx + r * 0.1, cy - r * 0.35); ctx.lineTo(cx + r, cy - r * 0.35); ctx.stroke()
+        break
+      case 'plume': {
+        // Un trait plein, effilé aux deux bouts.
+        ctx.moveTo(cx - r, cy + r * 0.5)
+        ctx.quadraticCurveTo(cx, cy - r * 1.1, cx + r, cy + r * 0.1)
+        ctx.quadraticCurveTo(cx, cy - r * 0.5, cx - r, cy + r * 0.5)
+        ctx.fill()
+        break
+      }
+      case 'crayon':
+        ctx.save(); ctx.lineWidth = W * 0.02
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath(); ctx.moveTo(cx - r, cy + r * 0.4 + i * 2); ctx.quadraticCurveTo(cx, cy - r * 0.6 + i * 2, cx + r, cy + i * 2); ctx.stroke()
+        }
+        ctx.restore()
+        break
+      case 'feutre':
+        ctx.save(); ctx.lineWidth = W * 0.1; ctx.globalAlpha = 0.8
+        ctx.moveTo(cx - r, cy + r * 0.4); ctx.quadraticCurveTo(cx, cy - r * 0.6, cx + r, cy); ctx.stroke()
+        ctx.restore()
+        break
+      case 'aero': {
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.1)
+        g.addColorStop(0, encre); g.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = g
+        ctx.arc(cx, cy, r * 1.1, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        break
+      }
+      case 'symetrie':
+        // Deux demi-cœurs de part et d'autre d'un axe.
+        ctx.save(); ctx.setLineDash([W * 0.04, W * 0.04]); ctx.lineWidth = W * 0.02
+        ctx.moveTo(cx, cy - r * 1.1); ctx.lineTo(cx, cy + r * 1.1); ctx.stroke(); ctx.restore()
+        ctx.beginPath()
+        ctx.moveTo(cx - r * 0.2, cy - r * 0.6); ctx.lineTo(cx - r, cy); ctx.lineTo(cx - r * 0.2, cy + r * 0.6)
+        ctx.moveTo(cx + r * 0.2, cy - r * 0.6); ctx.lineTo(cx + r, cy); ctx.lineTo(cx + r * 0.2, cy + r * 0.6)
+        ctx.stroke()
+        break
+      case 'lissage':
+        // Une vague douce.
+        ctx.moveTo(cx - r, cy)
+        ctx.bezierCurveTo(cx - r * 0.5, cy - r * 0.9, cx + r * 0.5, cy + r * 0.9, cx + r, cy)
+        ctx.stroke()
+        break
+      case 'annuler':
+      case 'refaire': {
+        const sens = d.icone === 'annuler' ? 1 : -1
+        ctx.arc(cx, cy + r * 0.2, r * 0.75, sens < 0 ? Math.PI * 1.9 : Math.PI * 1.1, sens < 0 ? Math.PI * 1.1 : Math.PI * 1.9, sens < 0)
+        ctx.stroke()
+        const px = cx - sens * r * 0.75 * Math.cos(Math.PI * 0.1)
+        const py = cy + r * 0.2 - r * 0.75 * Math.sin(Math.PI * 0.1)
+        ctx.beginPath(); ctx.moveTo(px - sens * r * 0.35, py - r * 0.05); ctx.lineTo(px, py + r * 0.35); ctx.lineTo(px + sens * r * 0.25, py - r * 0.25); ctx.fill()
+        break
+      }
+    }
+    ctx.textAlign = 'center'
+    ctx.fillStyle = encre
+    ctx.font = `500 ${H * 0.17}px ${SANS}`
+    ctx.fillText(d.nom || '', W / 2, H * 0.88)
+  }
+
   DESSINS.note = (ctx, W, H, d) => {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -1931,20 +2250,93 @@
         avertir(s, 'Tape ton texte en haut de l’écran, puis clique dans la bulle.')
       }
     } })
-    const NOMS_OUTILS = { pinceau: 'Pinceau', gomme: 'Gomme', remplir: 'Remplir' }
-    const AIDE_OUTILS = {
-      pinceau: '',
-      gomme: 'Gomme : elle peint la couleur du fond. Prends une couleur pour revenir au pinceau.',
-      remplir: 'Remplir : vise une zone fermée (une case, un vêtement) et appuie. La couleur vient de la palette.',
-    }
-    const outilB = plaque(s, { ...B, donnees: { texte: 'Pinceau' }, position: H(0.62), clic: () => {
-      const o = window.DESSIN.outilSuivant()
-      maj(outilB, { texte: NOMS_OUTILS[o], plein: o !== 'pinceau' })
-      avertir(s, AIDE_OUTILS[o])
-    } })
+    // La boîte à outils, à gauche de la toile : un bouton par outil, comme dans
+    // les logiciels de dessin. L'outil en main est plein.
+    const OUTILS_BD = [
+      { id: 'pinceau', nom: 'Pinceau', aide: '' },
+      { id: 'gomme', nom: 'Gomme', aide: 'Gomme : elle peint la couleur du fond. Prends une couleur pour revenir au pinceau.' },
+      { id: 'remplir', nom: 'Remplir', aide: 'Remplir : vise une zone fermée (une case, un vêtement) et appuie. La couleur vient de la palette.' },
+      { id: 'pipette', nom: 'Pipette', aide: 'Pipette : vise une couleur sur la toile et appuie. Le pinceau la prend.' },
+      { id: 'ligne', nom: 'Ligne', aide: 'Ligne : appuie au départ, tiens la gâchette, relâche à l’arrivée.' },
+      { id: 'rectangle', nom: 'Rectangle', aide: 'Rectangle : appuie sur un coin, tiens, relâche sur le coin opposé.' },
+      { id: 'ellipse', nom: 'Ellipse', aide: 'Ellipse : appuie sur un coin, tiens, relâche sur le coin opposé.' },
+    ]
+    const TAILLES_BD = [{ nom: 'Fin', rayon: 0.05 }, { nom: 'Moyen', rayon: 0.1 }, { nom: 'Gros', rayon: 0.16 }]
+    const T_OUTIL = 0.17
+    const PAS_OUTIL = 0.19
+    const caseOutil = (col, rang) => `${-1.55 + col * PAS_OUTIL} ${2.3 - rang * PAS_OUTIL} -2.56`
+    const casesOutils = OUTILS_BD.map((o, i) => plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: o.id, nom: o.nom, actif: o.id === 'pinceau' },
+      position: caseOutil(i % 2, Math.floor(i / 2)),
+      clic: () => { window.DESSIN.choisirOutil(o.id); avertir(s, o.aide) },
+    }))
+    const rangTailles = Math.ceil(OUTILS_BD.length / 2) + 0.3
+    const casesTailles = TAILLES_BD.map((t, i) => plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'taille', rayon: t.rayon, nom: t.nom, actif: i === window.DESSIN.taille() },
+      position: caseOutil(i % 2, rangTailles + Math.floor(i / 2)),
+      clic: () => { window.DESSIN.choisirTaille(i); window.DESSIN.surEtat() },
+    }))
+    // La correction automatique des traits : une droite, un cercle, un rectangle
+    // tracés à main levée deviennent nets.
+    const correction = plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'correction', nom: 'Corriger', actif: window.DESSIN.correctionActive() },
+      position: caseOutil(1, rangTailles + 1),
+      clic: () => {
+        const oui = window.DESSIN.correction()
+        maj(correction, { actif: oui })
+        avertir(s, oui ? 'Correction : une droite, un cercle, un rectangle ou un triangle tracés à main levée deviennent nets.' : 'Correction arrêtée : tes traits restent tels que tu les traces.')
+      },
+    })
+    // À droite de la toile, l'autre moitié de la boîte : les pinceaux, puis les aides
+    // (symétrie, lissage), puis annuler et refaire.
+    const PINCEAUX_BD = [
+      { id: 'plume', nom: 'Plume', aide: 'Plume : épaisse au milieu, fine aux deux bouts, comme à l’encre.' },
+      { id: 'crayon', nom: 'Crayon', aide: 'Crayon : un trait fin avec du grain, pour esquisser.' },
+      { id: 'feutre', nom: 'Feutre', aide: 'Feutre : un trait régulier, un peu transparent. Repasse pour foncer.' },
+      { id: 'aero', nom: 'Aérographe', aide: 'Aérographe : un nuage doux, pour les ombres et le ciel. Repasse pour foncer.' },
+    ]
+    const caseDroite = (col, rang) => `${1.36 + col * PAS_OUTIL} ${2.3 - rang * PAS_OUTIL} -2.56`
+    const casesPinceaux = PINCEAUX_BD.map((o, i) => plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: o.id, nom: o.nom, actif: o.id === window.DESSIN.pinceau() },
+      position: caseDroite(i % 2, Math.floor(i / 2)),
+      clic: () => { window.DESSIN.choisirPinceau(o.id); avertir(s, o.aide) },
+    }))
+    const symetrie = plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'symetrie', nom: 'Symétrie', actif: window.DESSIN.symetrieActive() },
+      position: caseDroite(0, 2.8),
+      clic: () => {
+        const oui = window.DESSIN.symetrie()
+        maj(symetrie, { actif: oui })
+        avertir(s, oui ? 'Symétrie : ce que tu traces d’un côté du fil se trace aussi de l’autre. Pratique pour un visage.' : 'Symétrie arrêtée.')
+      },
+    })
+    const lissage = plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'lissage', nom: 'Lisser', actif: window.DESSIN.lissageActive() },
+      position: caseDroite(1, 2.8),
+      clic: () => {
+        const oui = window.DESSIN.lissage()
+        maj(lissage, { actif: oui })
+        avertir(s, oui ? 'Lissage : le trait suit ta main avec un peu de retard, et les tremblements disparaissent. Va doucement.' : 'Lissage arrêté : le trait suit ta main tout de suite.')
+      },
+    })
+    plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'annuler', nom: 'Annuler' },
+      position: caseDroite(0, 4.0),
+      clic: () => window.DESSIN.annuler(),
+    })
+    plaque(s, {
+      w: T_OUTIL, h: T_OUTIL, dessin: 'outilBD', donnees: { icone: 'refaire', nom: 'Refaire' },
+      position: caseDroite(1, 4.0),
+      clic: () => { if (!window.DESSIN.refaire()) avertir(s, 'Rien à refaire : Refaire rend ce que tu viens d’annuler sur la toile.') },
+    })
     window.DESSIN.surEtat = () => {
       const o = window.DESSIN.outil()
-      maj(outilB, { texte: NOMS_OUTILS[o], plein: o !== 'pinceau' })
+      casesOutils.forEach((el, i) => maj(el, { actif: OUTILS_BD[i].id === o }))
+      casesPinceaux.forEach((el, i) => maj(el, { actif: o === 'pinceau' && PINCEAUX_BD[i].id === window.DESSIN.pinceau() }))
+      maj(symetrie, { actif: window.DESSIN.symetrieActive() })
+      maj(lissage, { actif: window.DESSIN.lissageActive() })
+      casesTailles.forEach((el, i) => maj(el, { actif: i === window.DESSIN.taille() }))
+      maj(pinceau, { texte: 'Pinceau : ' + ['fin', 'moyen', 'gros'][window.DESSIN.taille()] })
     }
     plaque(s, { ...B, donnees: { texte: '↓ Emporter', plein: true }, position: H(1.24), clic: () => {
       window.DESSIN.enregistrerPlanche().then((n) => avertir(s, n > 1
@@ -1965,10 +2357,10 @@
     }
 
     // Colonne de gauche : les outils de la toile.
-    const G = (y) => `-1.9 ${y} -2.4`
+    const G = (y) => `-2.2 ${y} -2.25`
     const rotG = '0 30 0'
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Annuler' }, position: G(2.25), rotation: rotG, clic: () => window.DESSIN.annuler() })
-    const pinceau = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: G(1.93), rotation: rotG, clic: () => maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }) })
+    const pinceau = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Pinceau : fin' }, position: G(1.93), rotation: rotG, clic: () => { maj(pinceau, { texte: 'Pinceau : ' + window.DESSIN.tailleSuivante() }); window.DESSIN.surEtat() } })
     const fond = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Fond : sombre' }, position: G(1.61), rotation: rotG, clic: () => maj(fond, { texte: 'Fond : ' + window.DESSIN.basculerFond() }) })
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Effacer la toile' }, position: G(1.29), rotation: rotG, clic: () => window.DESSIN.effacerToile() })
     const importer = () => ouvrirImport(s)
@@ -1976,7 +2368,7 @@
     plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Saisir un mot' }, position: G(0.65), rotation: rotG, clic: () => { if (window.DESSIN.saisirMot() === 'casque') avertir(s, 'Le mot se tape sur ordinateur. Sur casque, pas encore de clavier.') } })
 
     // Colonne de droite, sous la palette : le dessin dans l'air (option), par couches.
-    const D = (y) => `1.9 ${y} -2.4`
+    const D = (y) => `2.15 ${y} -2.4`
     const rotD = '0 -30 0'
     const air = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Air : non' }, position: D(1.62), rotation: rotD, clic: () => maj(air, { texte: 'Air : ' + (window.DESSIN.airActif() ? 'oui' : 'non') }) })
     const couleur = plaque(s, { w: 1.1, h: 0.24, dessin: 'bouton', donnees: { texte: 'Couleur' }, position: D(1.3), rotation: rotD, clic: () => { window.DESSIN.couleurSuivante(); maj(couleur, { texte: 'Couleur ' + (window.DESSIN.COULEURS.indexOf(window.DESSIN.couleur) + 1) }) } })
@@ -2256,12 +2648,14 @@
 
   function construireObservatoire() {
     const s = nouvelleSalle('observatoire')
-    plaque(s, { w: 3.0, h: 0.9, dessin: 'texte', position: '0 2.9 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Touche une fenêtre : elle s’ouvre dans un onglet.' } })
+    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; sur les côtés, des caméras qui s’ouvrent dans un onglet.' } })
+    // Au centre : la carte de la Terre en direct (jour et nuit, Station spatiale, séismes).
+    if (window.DIRECT) window.DIRECT.carte(s, OUTILS, { position: '0 1.75 -2.7' })
     CAMERAS.forEach((c, i) => {
-      const angle = (i - (CAMERAS.length - 1) / 2) * 26
-      const { position, rotation } = surCercle(angle, 3.8, 0)
+      const angle = [-64, -40, 40, 64][i] ?? (i - (CAMERAS.length - 1) / 2) * 26
+      const { position, rotation } = surCercle(angle, 3.6, 0)
       plaque(s, {
-        w: 1.6, h: 1.1, dessin: 'camera',
+        w: 1.3, h: 0.9, dessin: 'camera',
         position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
         donnees: c, clic: () => ouvrirDehors(c.lien),
       })
@@ -2309,6 +2703,10 @@
       s.querySelectorAll('[data-clic]').forEach((el) => {
         el.classList.toggle('cliquable', id === salleCourante && el.dataset.clic === '1')
       })
+      // Les poignées : ce qu'on peut viser pour attraper un objet, sans que ce soit un bouton.
+      s.querySelectorAll('[data-poignee]').forEach((el) => {
+        el.classList.toggle('poignee', id === salleCourante && el.dataset.poignee === '1' && el.object3D.visible)
+      })
     }
   }
 
@@ -2347,6 +2745,17 @@
       }
       main.addEventListener('triggerdown', viser)
       main.addEventListener('selectstart', viser)
+      // Gâchette latérale : attraper ce que le rayon vise, s'il s'attrape.
+      const attraper = () => {
+        if (tenu) return
+        const r = main.components.raycaster
+        const candidats = [...((r && r.intersectedEls) || []), ...survole]
+        const cible = candidats.map((e) => e.closest && e.closest('[attrapable]')).find(Boolean)
+        if (cible && cible.object3D.visible) attraperDans(main, cible)
+      }
+      const relacher = () => { if (tenu && tenu.main === main) lacher() }
+      main.addEventListener('gripdown', attraper)
+      main.addEventListener('gripup', relacher)
       // Bouton menu (et X / Y sur les manettes Quest) : recentrer.
       ;['menudown', 'xbuttondown', 'ybuttondown'].forEach((nom) => main.addEventListener(nom, recentrer))
     })
@@ -2389,6 +2798,7 @@
     if (window.Ambiance) window.Ambiance.salle(id)
     salles[id].emit('entree-salle', null, false)
     poserCiel(id)
+    if (window.DIRECT) window.DIRECT.salle(id)
     if (id !== 'actualites' && lecture) fermer()
     rafraichirCliquables()
     history.replaceState(null, '', id === 'hub' ? location.pathname : '#' + id)
@@ -2401,6 +2811,8 @@
 
   function demarrer() {
     scene.object3D.add(sphereCiel)
+    // Le ciel suit l'heure et la météo réelles (direct.js).
+    if (window.DIRECT) window.DIRECT.installerCiel(scene, sphereCiel, THREE)
     tourEl = construireTour(scene)
     construireHub()
     construireActualites()

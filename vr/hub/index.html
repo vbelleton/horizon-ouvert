@@ -6,6 +6,11 @@
     <title>Le Hub · Horizon Ouvert</title>
     <meta name="description" content="Le Hub d'Horizon Ouvert : une tour de contrôle calme, avec des portails vers les salles." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Installable comme une application : sur le Quest, le Hub devient une fenêtre
+         parmi les autres, et les pages qu'il ouvre viennent dans des fenêtres à côté. -->
+    <link rel="manifest" href="/hub/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/hub/icones/hub-192.png" />
+    <meta name="theme-color" content="#0B1020" />
     <!-- A-Frame : WebXR dans le navigateur, sur Quest comme sur ordinateur. Version figée. -->
     <script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
     <!-- Inter : la police d'Horizon Ouvert (SF Pro sur Apple si elle n'arrive pas). -->
@@ -33,7 +38,10 @@
     <div id="aide">
       <b>Le Hub</b> · Fais glisser pour regarder autour de toi, clique sur un portail pour entrer.
       Sur le casque : bouton <b>VR</b> en bas à droite, puis vise avec la manette et appuie sur la gâchette.
+      Le panneau du hall et la toile de l’atelier se déplacent : clic maintenu et glisser (au casque, gâchette latérale).
       Le son d’ambiance se coupe avec le bouton <b>Son</b> du hall, ou la touche <b>M</b>.
+      <span id="aide-fenetre"><br />Sur le Quest, sans le bouton VR, le Hub reste une fenêtre : les pages s’ouvrent dans des fenêtres à côté.
+      Pour l’avoir comme une application : menu <b>⋯</b> du navigateur, <b>Installer</b>.</span>
     </div>
 
     <a-scene
@@ -50,12 +58,12 @@
       <!-- Le corps de la personne : on bouge le « rig » pour changer de salle. -->
       <a-entity id="rig" position="0 0 0">
         <a-entity id="camera" camera="near: 0.05" look-controls="magicWindowTrackingEnabled: false" position="0 1.6 0"
-          cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cliquable">
+          cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cliquable, .poignee">
           <a-entity id="voile" geometry="primitive: sphere; radius: 0.4" visible="false"
             material="color: #0B1020; side: back; transparent: true; opacity: 0; depthTest: false; shader: flat"></a-entity>
         </a-entity>
-        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
-        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
+        <a-entity laser-controls="hand: right" raycaster="objects: .cliquable, .poignee; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
+        <a-entity laser-controls="hand: left" raycaster="objects: .cliquable, .poignee; far: 20; lineColor: #4FD1FF; lineOpacity: 0.6"></a-entity>
       </a-entity>
 
       <!-- Les salles sont construites par hub.js -->
@@ -63,19 +71,33 @@
     </a-scene>
 
     <script src="/hub/theme.js"></script>
+    <script src="/hub/terres.js"></script>
+    <script src="/hub/astres.js"></script>
+    <script src="/hub/direct.js"></script>
     <script src="/hub/savoirs.js"></script>
     <script src="/hub/exercices.js"></script>
     <script src="/hub/hall.js"></script>
     <script src="/hub/entrainement.js"></script>
     <script src="/hub/lecons-bd.js"></script>
     <script src="/hub/vendor/perfect-freehand.js"></script>
+    <script src="/hub/formes.js"></script>
     <script src="/hub/dessin.js"></script>
     <script src="/hub/ambiance.js"></script>
     <script src="/hub/frise.js"></script>
     <script src="/hub/langues-phrases.js"></script>
     <script src="/hub/langues.js"></script>
     <script src="/hub/carriere.js"></script>
+    <script src="/hub/livre.js"></script>
     <script src="/hub/hub.js"></script>
+    <script>
+      // Rend le Hub installable (une fenêtre à part). Rien n'est mis en cache.
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/hub/sw.js', { scope: '/hub/' }).catch(() => {})
+      // Déjà installé : l'astuce d'installation ne sert plus.
+      if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) {
+        const astuce = document.getElementById('aide-fenetre')
+        if (astuce) astuce.innerHTML = '<br />Les pages s’ouvrent dans des fenêtres à côté du Hub.'
+      }
+    </script>
     <script>
       // L'aide sert au premier pas. Une fois qu'on a bougé ou cliqué, elle s'efface
       // pour laisser toute la place à la scène (elle cachait le bouton Retour).
