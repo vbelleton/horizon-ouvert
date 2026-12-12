@@ -552,6 +552,7 @@
     if (n < 0 || n >= PLANCHES_MAX) return page
     sauverToile()
     for (let i = annulations.length - 1; i >= 0; i--) if (annulations[i].t === 'toile') annulations.splice(i, 1)
+    refaites.length = 0
     gabaritEntree = null
     bullesPosees = []
     chargerPage(n)
@@ -582,6 +583,35 @@
     if (toileTex) toileTex.needsUpdate = true
   }
 
+  // Un nuage d'aérographe : des disques doux, posés tout le long du segment.
+  function nuage(a, b, px, couleur) {
+    const r = px * 1.6 + 10
+    const d = a ? Math.hypot(b.x - a.x, b.y - a.y) : 0
+    const n = Math.max(1, Math.ceil(d / (r * 0.35)))
+    toileCtx.save()
+    // Le canevas rend toute couleur opaque en #rrggbb : on peut y ajouter une transparence.
+    toileCtx.fillStyle = couleur
+    const hex = toileCtx.fillStyle
+    for (let i = a ? 1 : 0; i <= n; i++) {
+      const t = a ? i / n : 0
+      const x = a ? a.x + (b.x - a.x) * t : b.x
+      const y = a ? a.y + (b.y - a.y) * t : b.y
+      const g = toileCtx.createRadialGradient(x, y, 0, x, y, r)
+      g.addColorStop(0, hex + '22'); g.addColorStop(1, hex + '00')
+      toileCtx.fillStyle = g
+      toileCtx.beginPath(); toileCtx.arc(x, y, r, 0, Math.PI * 2); toileCtx.fill()
+    }
+    toileCtx.restore()
+    if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // Le trait pendant qu'on dessine, avec son reflet si la symétrie est active.
+  function toucher(e, a, b) {
+    const f = e.sorte === 'aero' && !e.gomme ? nuage : traitToile
+    f(a, b, e.px, e.encre)
+    if (e.symetrie) f(a && miroir(a), miroir(b), e.px, e.encre)
+  }
+
   // Une copie de la toile, pour annuler un coup de pinceau.
   function copieToile() {
     const c = document.createElement('canvas')
@@ -599,10 +629,9 @@
     let actif = null
     pointes.forEach((v) => { if (v) actif = v })
     if (!actif) { curseur.visible = false; return }
-    const racine = document.getElementById('salle-dessin')
-    if (!racine) return
+    if (!supportEl) return
     const local = actif.point.clone()
-    racine.object3D.worldToLocal(local)
+    supportEl.object3D.worldToLocal(local)
     curseur.position.set(local.x, local.y, local.z + 0.02)
     // Au moins 1,4 cm de rayon, sinon la pointe disparaît à cette distance.
     curseur.scale.setScalar(Math.max((actif.px / 2) * (2.4 / TOILE_W), 0.014))
@@ -612,8 +641,28 @@
 
   // La gomme peint la couleur du fond, plus large que le pinceau.
   // Outil de la toile : pinceau, gomme ou remplir (pot de peinture).
-  const OUTILS_TOILE = ['pinceau', 'gomme', 'remplir']
+  // Ligne, rectangle, ellipse : d'un coin à l'autre, en tenant la gâchette.
+  // Pipette : prend la couleur visée sur la toile.
+  const OUTILS_TOILE = ['pinceau', 'gomme', 'remplir', 'ligne', 'rectangle', 'ellipse', 'pipette']
+  const OUTILS_FORMES = ['ligne', 'rectangle', 'ellipse']
   let outil = 'pinceau'
+  // Correction automatique : un trait qui ressemble à une droite, un cercle, un
+  // rectangle ou un triangle devient cette forme, nette (formes.js).
+  const CORRECTION_CLE = 'horizon-ouvert.toile.correction.v1'
+  let correctionOn = true
+  try { correctionOn = localStorage.getItem(CORRECTION_CLE) !== 'non' } catch (e) { /* stockage indisponible */ }
+  // Quatre pinceaux, comme dans les logiciels de dessin : plume (épaisse au milieu,
+  // effilée aux bouts), crayon (fin, avec du grain), feutre (régulier, un peu
+  // transparent), aérographe (un nuage doux).
+  const PINCEAUX_SORTES = ['plume', 'crayon', 'feutre', 'aero']
+  let pinceauSorte = 'plume'
+  // Symétrie : ce qu'on trace à gauche se trace aussi à droite, en miroir.
+  let symetrieOn = false
+  // Lissage : la pointe suit la main avec un peu de retard, ce qui gomme les tremblements.
+  let lissageOn = false
+  const LISSAGE = 0.3
+  const miroir = (p) => ({ x: TOILE_W - p.x, y: p.y })
+  let axeSymetrie = null
   let gommeOn = false
   const encreTrait = () => (gommeOn ? FONDS[fondToile] : couleurToile)
   const tailleTrait = () => (gommeOn ? PINCEAUX_PX[tailleIdx] * 2.5 + 12 : PINCEAUX_PX[tailleIdx])
@@ -640,7 +689,7 @@
     el.setAttribute('class', 'cliquable')
     el.setAttribute('width', '0.9')
     el.setAttribute('height', '0.506')
-    el.setAttribute('position', '1.9 2.25 -2.4')
+    el.setAttribute('position', '2.15 2.25 -2.4')
     el.setAttribute('rotation', '0 -30 0')
     el.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
     salle.appendChild(el)
@@ -681,22 +730,29 @@
   }
 
   // Construit la toile dans la salle de dessin.
+  let supportEl = null
   function toile(salle) {
     creerToileCanvas()
+    // La toile et son cadre sur un même support, qu'on attrape (gâchette latérale
+    // au casque, clic maintenu à l'ordinateur) pour la rapprocher ou la pencher.
+    supportEl = document.createElement('a-entity')
+    supportEl.setAttribute('position', '0 1.65 -2.6')
+    supportEl.setAttribute('attrapable', 'id: toile-bd')
+    salle.appendChild(supportEl)
     toileEl = document.createElement('a-plane')
     toileEl.setAttribute('class', 'cliquable')
     toileEl.setAttribute('width', '2.4')
     toileEl.setAttribute('height', '1.5')
-    toileEl.setAttribute('position', '0 1.65 -2.6')
     toileEl.setAttribute('material', { shader: 'flat', color: '#FFFFFF', side: 'double' })
-    salle.appendChild(toileEl)
+    supportEl.appendChild(toileEl)
     // Un cadre fin derrière la toile, pour qu'on voie où elle commence.
     const cadre = document.createElement('a-plane')
     cadre.setAttribute('width', '2.46')
     cadre.setAttribute('height', '1.56')
-    cadre.setAttribute('position', '0 1.65 -2.612')
+    cadre.setAttribute('position', '0 0 -0.012')
     cadre.setAttribute('material', { shader: 'flat', color: '#56607A', side: 'double' })
-    salle.appendChild(cadre)
+    cadre.dataset.poignee = '1'
+    supportEl.appendChild(cadre)
     toileEl.addEventListener('loaded', () => {
       const mat = toileEl.getObject3D('mesh') && toileEl.getObject3D('mesh').material
       if (!mat) return
@@ -704,21 +760,29 @@
       toileTex.colorSpace = AFRAME.THREE.SRGBColorSpace
       mat.map = toileTex; mat.needsUpdate = true
     })
-    // Curseur : une bague de la couleur et de la taille de la pointe.
-    const racine = salle.object3D
+    // Curseur : une bague de la couleur et de la taille de la pointe, sur le support.
+    const racine = supportEl.object3D
     curseur = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 32), new THREE.MeshBasicMaterial({ color: couleurToile, transparent: true, opacity: 0.9, depthTest: false }))
     curseur.visible = false
     racine.add(curseur)
+    // L'axe de la symétrie : un fil cyan au milieu de la toile, seulement quand elle est active.
+    axeSymetrie = new THREE.Mesh(new THREE.PlaneGeometry(0.006, 1.5), new THREE.MeshBasicMaterial({ color: '#4FD1FF', transparent: true, opacity: 0.6 }))
+    axeSymetrie.position.set(0, 0, 0.004)
+    axeSymetrie.visible = symetrieOn
+    racine.add(axeSymetrie)
     return toileEl
   }
 
   // Historique pour annuler : un trait tracé, ou l'effacement d'un calque.
   const HISTORIQUE_MAX = 30
   const annulations = []
+  // Ce qu'on vient d'annuler sur la toile, pour le refaire (vidé dès qu'on dessine).
+  const refaites = []
   // Chaque annulation de la toile garde une copie entière (1600 × 1000, environ 6 Mo) :
   // on n'en garde que 10, pour ne pas épuiser la mémoire du casque.
   const COPIES_TOILE_MAX = 10
   function noter(entree) {
+    refaites.length = 0
     annulations.push(entree)
     if (annulations.length > HISTORIQUE_MAX) annulations.shift()
     let copies = annulations.filter((a) => a.t === 'toile').length
@@ -869,28 +933,94 @@
     return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`
   }
 
-  // Encrage : une fois le trait fini, on le redessine comme à la plume, épais au milieu,
-  // effilé aux deux bouts (perfect-freehand, MIT). La gomme reste un trait rond.
+  // Encrage : une fois le trait fini, on le redessine selon le pinceau choisi.
+  // La plume, épaisse au milieu et effilée aux deux bouts (perfect-freehand, MIT) ;
+  // le crayon, fin et granuleux ; le feutre, régulier. L'aérographe et la gomme
+  // restent tels qu'on les a tracés.
   function encrer(e) {
-    const pf = window.PerfectFreehand
-    if (!pf || e.gomme || !e.entree || annulations[annulations.length - 1] !== e.entree) return
+    if (e.gomme || !e.entree || annulations[annulations.length - 1] !== e.entree) return
     const morceaux = e.morceaux.filter((m) => m.length >= 3)
     if (!morceaux.length || morceaux.length !== e.morceaux.length) return
-    toileCtx.drawImage(e.entree.snap, 0, 0)
-    toileCtx.fillStyle = e.encre
-    morceaux.forEach((m) => {
-      const contour = pf.getStroke(m, {
-        size: e.px * 1.5 + 2, thinning: 0.55, smoothing: 0.6, streamline: 0.45,
-        simulatePressure: true, start: { taper: e.px * 4 }, end: { taper: e.px * 4 },
+    const avecReflet = (liste) => (e.symetrie ? liste.concat(liste.map((m) => m.map(([x, y]) => [TOILE_W - x, y]))) : liste)
+    const forme = correctionOn && window.FORMES && morceaux.length === 1 ? window.FORMES.reconnaitre(morceaux[0]) : null
+    if (forme) {
+      toileCtx.drawImage(e.entree.snap, 0, 0)
+      window.FORMES.tracer(toileCtx, forme, e.px, e.encre)
+      if (e.symetrie) {
+        const reflet = window.FORMES.reconnaitre(morceaux[0].map(([x, y]) => [TOILE_W - x, y]))
+        if (reflet) window.FORMES.tracer(toileCtx, reflet, e.px, e.encre)
+      }
+      if (toileTex) toileTex.needsUpdate = true
+      return
+    }
+    if (e.sorte === 'aero') return
+    const tous = avecReflet(morceaux)
+    if (e.sorte === 'crayon') { toileCtx.drawImage(e.entree.snap, 0, 0); tous.forEach((m) => crayon(m, e.px, e.encre)) }
+    else if (e.sorte === 'feutre') { toileCtx.drawImage(e.entree.snap, 0, 0); tous.forEach((m) => feutre(m, e.px, e.encre)) }
+    else {
+      const pf = window.PerfectFreehand
+      if (!pf) return
+      toileCtx.drawImage(e.entree.snap, 0, 0)
+      toileCtx.fillStyle = e.encre
+      tous.forEach((m) => {
+        const contour = pf.getStroke(m, {
+          size: e.px * 1.5 + 2, thinning: 0.55, smoothing: 0.6, streamline: 0.45,
+          simulatePressure: true, start: { taper: e.px * 4 }, end: { taper: e.px * 4 },
+        })
+        if (contour.length < 3) return
+        toileCtx.beginPath()
+        toileCtx.moveTo(contour[0][0], contour[0][1])
+        for (let k = 1; k < contour.length; k++) toileCtx.lineTo(contour[k][0], contour[k][1])
+        toileCtx.closePath()
+        toileCtx.fill()
       })
-      if (contour.length < 3) return
-      toileCtx.beginPath()
-      toileCtx.moveTo(contour[0][0], contour[0][1])
-      for (let k = 1; k < contour.length; k++) toileCtx.lineTo(contour[k][0], contour[k][1])
-      toileCtx.closePath()
-      toileCtx.fill()
-    })
+    }
     if (toileTex) toileTex.needsUpdate = true
+  }
+
+  // Crayon : un trait fin, repassé deux fois avec un léger décalage, puis du grain
+  // (de petits points) le long du trait, comme une mine sur du papier.
+  function crayon(m, px, couleur) {
+    const g = toileCtx
+    const l = Math.max(1.2, px * 0.55)
+    g.save()
+    g.strokeStyle = couleur
+    g.lineCap = 'round'; g.lineJoin = 'round'
+    for (let passe = 0; passe < 2; passe++) {
+      g.globalAlpha = 0.55
+      g.lineWidth = l
+      g.beginPath()
+      m.forEach(([x, y], k) => {
+        const dx = (Math.random() - 0.5) * l * 0.6, dy = (Math.random() - 0.5) * l * 0.6
+        if (k) g.lineTo(x + dx, y + dy); else g.moveTo(x + dx, y + dy)
+      })
+      g.stroke()
+    }
+    g.fillStyle = couleur
+    g.globalAlpha = 0.35
+    for (let k = 1; k < m.length; k++) {
+      const [x0, y0] = m[k - 1], [x1, y1] = m[k]
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2)
+      for (let i = 0; i < n; i++) {
+        const t = Math.random()
+        g.fillRect(x0 + (x1 - x0) * t + (Math.random() - 0.5) * l * 2, y0 + (y1 - y0) * t + (Math.random() - 0.5) * l * 2, 1.2, 1.2)
+      }
+    }
+    g.restore()
+  }
+
+  // Feutre : un seul trait régulier, un peu transparent (les passages se superposent).
+  function feutre(m, px, couleur) {
+    const g = toileCtx
+    g.save()
+    g.globalAlpha = 0.8
+    g.strokeStyle = couleur
+    g.lineWidth = px * 1.2 + 2
+    g.lineCap = 'round'; g.lineJoin = 'round'
+    g.beginPath()
+    m.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)))
+    g.stroke()
+    g.restore()
   }
 
   // ---- Texte des bulles ----
@@ -1160,11 +1290,28 @@
         if (v0 && toileCtx && bulleIdx > 0) { poserBulle(v0); return }
         if (v0 && toileCtx && texteArme()) { poserTexte(v0); return }
         if (v0 && toileCtx && outil === 'remplir') { remplir(v0); return }
+        if (v0 && toileCtx && outil === 'pipette') {
+          const px = toileCtx.getImageData(Math.floor(v0.x), Math.floor(v0.y), 1, 1).data
+          choisirCouleur('#' + [px[0], px[1], px[2]].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase())
+          outil = 'pinceau'
+          gommeOn = false
+          if (window.DESSIN.surEtat) window.DESSIN.surEtat()
+          return
+        }
+        if (v0 && toileCtx && OUTILS_FORMES.includes(outil)) {
+          const entree = { t: 'toile', snap: copieToile() }
+          noter(entree)
+          this.surForme = { a: [v0.x, v0.y], entree, encre: couleurToile, px: PINCEAUX_PX[tailleIdx], symetrie: symetrieOn }
+          return
+        }
         if (v0 && toileCtx) {
           const entree = { t: 'toile', snap: copieToile() }
           noter(entree)
-          this.surToile = { dernier: null, entree, morceaux: [[[v0.x, v0.y]]], encre: encreTrait(), px: tailleTrait(), gomme: gommeOn }
-          traitToile(null, v0, tailleTrait(), encreTrait())
+          this.surToile = {
+            dernier: null, entree, morceaux: [[[v0.x, v0.y]]], encre: encreTrait(), px: tailleTrait(), gomme: gommeOn,
+            sorte: pinceauSorte, symetrie: symetrieOn, lisse: { x: v0.x, y: v0.y },
+          }
+          toucher(this.surToile, null, v0)
           this.surToile.dernier = v0
           return
         }
@@ -1183,6 +1330,7 @@
         groupe.add(this.trait.ligne)
       }
       this.onUp = () => {
+        if (this.surForme) { this.surForme = null; sauverToile(); return }
         if (this.surToile) { encrer(this.surToile); this.surToile = null; sauverToile(); return }
         if (this.surPlanche) {
           const e = this.surPlanche
@@ -1219,15 +1367,35 @@
       if (toileEl && window.__hub && window.__hub.salles() === 'dessin') {
         const v = modeAirOn ? null : visee(this.el)
         pointe(this.el, v ? v.point : null, tailleTrait())
-        if (this.surToile) {
-          const m = this.surToile.morceaux
+        if (this.surForme) {
+          // La forme suit la main : on repart de la toile d'avant, à chaque image.
           if (v) {
-            traitToile(this.surToile.dernier, v, tailleTrait(), encreTrait())
-            if (!this.surToile.dernier) m.push([])
-            m[m.length - 1].push([v.x, v.y])
-            this.surToile.dernier = v
+            const f = this.surForme
+            toileCtx.drawImage(f.entree.snap, 0, 0)
+            window.FORMES.tracer(toileCtx, window.FORMES.formeOutil(outil, f.a, [v.x, v.y]), f.px, f.encre)
+            if (f.symetrie) window.FORMES.tracer(toileCtx, window.FORMES.formeOutil(outil, [TOILE_W - f.a[0], f.a[1]], [TOILE_W - v.x, v.y]), f.px, f.encre)
+            if (toileTex) toileTex.needsUpdate = true
+          }
+          return
+        }
+        if (this.surToile) {
+          const e = this.surToile
+          const m = e.morceaux
+          if (v) {
+            // Lissage : la pointe rattrape la main petit à petit.
+            let p = v
+            if (lissageOn) {
+              if (!e.dernier) { e.lisse.x = v.x; e.lisse.y = v.y }
+              e.lisse.x += (v.x - e.lisse.x) * LISSAGE
+              e.lisse.y += (v.y - e.lisse.y) * LISSAGE
+              p = { x: e.lisse.x, y: e.lisse.y }
+            }
+            toucher(e, e.dernier, p)
+            if (!e.dernier) m.push([])
+            m[m.length - 1].push([p.x, p.y])
+            e.dernier = p
           } else {
-            this.surToile.dernier = null
+            e.dernier = null
           }
           return
         }
@@ -1301,6 +1469,57 @@
       return outil
     },
     outil() { return outil },
+    // Un outil précis, depuis la boîte à outils.
+    choisirOutil(nom) {
+      if (!OUTILS_TOILE.includes(nom)) return outil
+      outil = nom
+      gommeOn = nom === 'gomme'
+      if (window.DESSIN.surEtat) window.DESSIN.surEtat()
+      return outil
+    },
+    OUTILS_TOILE,
+    PINCEAUX_SORTES,
+    // Un pinceau (plume, crayon, feutre, aero) : il reprend aussi l'outil pinceau.
+    choisirPinceau(nom) {
+      if (PINCEAUX_SORTES.includes(nom)) pinceauSorte = nom
+      outil = 'pinceau'
+      gommeOn = false
+      if (window.DESSIN.surEtat) window.DESSIN.surEtat()
+      return pinceauSorte
+    },
+    pinceau() { return pinceauSorte },
+    // Symétrie miroir (axe vertical au milieu de la toile) : sans argument, bascule.
+    symetrie(v) {
+      symetrieOn = v === undefined ? !symetrieOn : !!v
+      if (axeSymetrie) axeSymetrie.visible = symetrieOn
+      return symetrieOn
+    },
+    symetrieActive() { return symetrieOn },
+    // Lissage du trait : sans argument, bascule.
+    lissage(v) { lissageOn = v === undefined ? !lissageOn : !!v; return lissageOn },
+    lissageActive() { return lissageOn },
+    // Refait ce qu'on vient d'annuler sur la toile.
+    refaire() {
+      const e = refaites.pop()
+      if (!e || !toileCtx) return false
+      annulations.push({ t: 'toile', snap: copieToile() })
+      toileCtx.clearRect(0, 0, TOILE_W, TOILE_H)
+      toileCtx.drawImage(e.snap, 0, 0)
+      if (toileTex) toileTex.needsUpdate = true
+      sauverToile()
+      return true
+    },
+    peutRefaire() { return refaites.length > 0 },
+    // Correction automatique des traits : sans argument, bascule. Retenue.
+    correction(v) {
+      correctionOn = v === undefined ? !correctionOn : !!v
+      try { localStorage.setItem(CORRECTION_CLE, correctionOn ? 'oui' : 'non') } catch (e) { /* stockage indisponible */ }
+      return correctionOn
+    },
+    correctionActive() { return correctionOn },
+    // La taille du pinceau, par son rang (0 fin, 1 moyen, 2 gros).
+    choisirTaille(i) { if (TAILLES[i]) tailleIdx = i; return TAILLES[tailleIdx].nom },
+    taille() { return tailleIdx },
     // Clavier du casque : ajoute une lettre, efface la dernière, ou renvoie le texte.
     taper(ch) {
       if (ch === '⌫') texteCasque = texteCasque.slice(0, -1)
@@ -1416,6 +1635,8 @@
       const e = annulations.pop()
       if (!e) return false
       if (e.t === 'toile') {
+        refaites.push({ t: 'toile', snap: copieToile() })
+        if (refaites.length > COPIES_TOILE_MAX) refaites.shift()
         toileCtx.clearRect(0, 0, TOILE_W, TOILE_H)
         toileCtx.drawImage(e.snap, 0, 0)
         if (toileTex) toileTex.needsUpdate = true
