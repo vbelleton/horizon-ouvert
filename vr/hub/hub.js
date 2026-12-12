@@ -786,10 +786,10 @@
       : null
     lecture = livre ? livre.el : plaque(s, { w: 2.2, h: 1.45, dessin: 'lecture', position: '0 1.75 -2.0' })
     const def = [
-      ['video', '▶ Vidéo', true, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.video)],
+      ['video', '▶ Vidéo', true, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.video, nouvelleOuverte && nouvelleOuverte.titre)],
       ['avant', '◂ Avant', false, pagePrecedente],
       ['suite', 'Suite ▸', true, pageSuivante],
-      ['article', 'Sur le site ↗', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien)],
+      ['article', 'Sur le site ↗', false, () => ouvrirDehors(nouvelleOuverte && nouvelleOuverte.lien, nouvelleOuverte && nouvelleOuverte.titre)],
       ['fermer', 'Fermer', false, fermer],
     ]
     for (const [id, texte, plein, clic] of def) {
@@ -887,11 +887,86 @@
     montrerLecture(false)
   }
 
-  // Article ou vidéo : dans le casque, on sort de la VR et on l'ouvre dans un onglet.
-  function ouvrirDehors(lien) {
+  // Article ou vidéo : hors VR, un onglet à côté. Dans le casque, le lien s'affiche
+  // devant soi et le hub reste ouvert : on l'ouvre dans un panneau du Quest
+  // (Panneaux instantanés), ou on choisit de sortir de la VR.
+  function ouvrirDehors(lien, titre) {
     if (!lien || !/^https?:\/\//.test(lien)) return
-    if (scene.is('vr-mode')) scene.exitVR()
+    if (scene.is('vr-mode')) { montrerLien(lien, titre); return }
     window.open(lien, '_blank', 'noopener')
+  }
+
+  // Le lien à ouvrir à côté, posé devant la personne dans la salle où elle est.
+  let panneauLien = null
+  function adresseLisible(url) {
+    try {
+      const u = new URL(url)
+      const chemin = (u.pathname + u.search).replace(/\/$/, '')
+      return u.hostname.replace(/^www\./, '') + (chemin.length > 46 ? chemin.slice(0, 44) + '…' : chemin)
+    } catch (e) { return url }
+  }
+  function fermerLien() {
+    if (panneauLien && panneauLien.parentNode) panneauLien.parentNode.removeChild(panneauLien)
+    panneauLien = null
+    rafraichirCliquables()
+  }
+  function montrerLien(url, titre) {
+    fermerLien()
+    const salle = salles[salleCourante]
+    if (!salle) return
+    // Devant le regard, à 1,4 m, à hauteur des yeux, tourné vers la personne.
+    const cam = document.getElementById('camera').object3D
+    const oeil = new THREE.Vector3()
+    cam.getWorldPosition(oeil)
+    const devant = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()))
+    devant.y = 0
+    if (devant.lengthSq() < 1e-4) devant.set(0, 0, -1)
+    devant.normalize()
+    const g = document.createElement('a-entity')
+    g.setAttribute('position', `${oeil.x + devant.x * 1.4} ${oeil.y - 0.1} ${oeil.z + devant.z * 1.4}`)
+    g.setAttribute('rotation', `0 ${(Math.atan2(-devant.x, -devant.z) * 180) / Math.PI} 0`)
+    salle.appendChild(g)
+    panneauLien = g
+    plaque(g, { w: 1.3, h: 0.62, dessin: 'lienPanneau', donnees: { titre: titre || '', adresse: adresseLisible(url) } })
+    plaque(g, { w: 0.62, h: 0.16, dessin: 'bouton', donnees: { texte: 'Sortir et l’ouvrir ↗' }, position: '-0.33 -0.43 0', clic: () => {
+      fermerLien()
+      scene.exitVR()
+      window.open(url, '_blank', 'noopener')
+    } })
+    plaque(g, { w: 0.5, h: 0.16, dessin: 'bouton', donnees: { texte: 'Fermer' }, position: '0.38 -0.43 0', clic: fermerLien })
+    rafraichirCliquables()
+  }
+
+  DESSINS.lienPanneau = (ctx, W, H, d) => {
+    // Plus opaque que les autres panneaux : il passe devant ce qu'on regardait.
+    ctx.fillStyle = 'rgba(11,16,32,0.94)'
+    T.chemin(ctx, 4, 4, W - 8, H - 8, 26); ctx.fill()
+    verre(ctx, 4, 4, W - 8, H - 8, 26, { accent: C.cyan, dense: true })
+    const m = W * 0.05
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.07}px ${SANS}`
+    T.capitales(ctx, '↗ À ouvrir dans un panneau à côté', m, H * 0.15)
+    let y = H * 0.3
+    if (d.titre) {
+      ctx.fillStyle = C.texte
+      ctx.font = `600 ${H * 0.085}px ${SANS}`
+      y = paragraphe(ctx, d.titre, m, y, W - 2 * m, H * 0.1, 2) + H * 0.02
+    }
+    // L'adresse n'a pas d'espaces : on la coupe lettre à lettre, sur deux lignes au plus.
+    ctx.fillStyle = C.cyan
+    ctx.font = `600 ${H * 0.09}px ${SANS}`
+    const lignes = ['']
+    for (const ch of d.adresse || '') {
+      const l = lignes.length - 1
+      if (ctx.measureText(lignes[l] + ch).width > W - 2 * m) { if (lignes.length === 2) { lignes[l] = lignes[l].slice(0, -1) + '…'; break } lignes.push('') }
+      lignes[lignes.length - 1] += ch
+    }
+    const y0 = Math.max(y + H * 0.08, H * 0.52)
+    lignes.forEach((l, i) => ctx.fillText(l, m, y0 + i * H * 0.11))
+    ctx.fillStyle = C.doux
+    ctx.font = `${H * 0.06}px ${SANS}`
+    paragraphe(ctx, 'Ouvre le navigateur dans un panneau à côté et tape cette adresse : le hub reste ouvert ici.', m, H * 0.84, W - 2 * m, H * 0.075, 2)
   }
 
   // La une : le titre le plus récent parmi ceux qu'on n'a pas encore vus, de
@@ -969,6 +1044,8 @@
       const fenetre = window.open(url, '_blank')
       if (fenetre) { try { fenetre.opener = null } catch (e) { /* déjà coupé */ } return }
     }
+    // Dans le casque : le lien s'affiche devant soi, le hub reste ouvert.
+    if (scene.is('vr-mode')) { montrerLien(url); return }
     enPartance = true
     if (window.Ambiance) window.Ambiance.salle(null)
     await fondu(0, 1, 450)
@@ -2649,7 +2726,7 @@
 
   function construireObservatoire() {
     const s = nouvelleSalle('observatoire')
-    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; sur les côtés, des caméras qui s’ouvrent dans un onglet.' } })
+    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; sur les côtés, des caméras à ouvrir à côté.' } })
     // Au centre : la carte de la Terre en direct (jour et nuit, Station spatiale, séismes).
     if (window.DIRECT) window.DIRECT.carte(s, OUTILS, { position: '0 1.75 -2.7' })
     CAMERAS.forEach((c, i) => {
@@ -2658,7 +2735,7 @@
       plaque(s, {
         w: 1.3, h: 0.9, dessin: 'camera',
         position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
-        donnees: c, clic: () => ouvrirDehors(c.lien),
+        donnees: c, clic: () => ouvrirDehors(c.lien, c.nom),
       })
     })
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
@@ -2795,6 +2872,7 @@
     salles[id].setAttribute('visible', true)
     // Les pièces fermées (classe, gare) n'ont pas la tour autour d'elles.
     if (tourEl) tourEl.setAttribute('visible', !['classe', 'gare', 'cap'].includes(id))
+    if (panneauLien) fermerLien()
     salleCourante = id
     if (window.Ambiance) window.Ambiance.salle(id)
     salles[id].emit('entree-salle', null, false)
