@@ -1,8 +1,9 @@
 /* Le Hub en direct : ce qui change dans le vrai monde change aussi ici.
  *
  * - Le ciel suit l'heure : le vrai soleil et la vraie lune (astres.js), à leur place
- *   vue de Paris, les étoiles la nuit, une lumière plus chaude à l'aube et au soir.
- * - La météo réelle de Paris (Open-Meteo, sans clé) : pluie, neige, nuages sur la tour.
+ *   vus du lieu choisi (Morlaix par défaut), les étoiles la nuit, une lumière plus
+ *   chaude à l'aube et au soir.
+ * - La météo réelle de ce lieu (Open-Meteo, sans clé) : pluie, neige, nuages sur la tour.
  * - L'Observatoire : une carte de la Terre maintenant (jour et nuit, la Station
  *   spatiale qui file, les séismes des dernières 24 h, d'après l'USGS).
  *
@@ -13,7 +14,55 @@
  * de midi. L'est est donc à gauche (-X), l'ouest à droite.
  */
 (function () {
-  const PARIS = { lat: 48.857, lon: 2.352, nom: 'Paris' }
+  // Le lieu dont on voit le ciel et la météo : Morlaix par défaut (choix de Victor),
+  // une autre ville au choix, retenue dans le navigateur.
+  const LIEUX = [
+    { nom: 'Morlaix', lat: 48.5775, lon: -3.8279 },
+    { nom: 'Brest', lat: 48.3904, lon: -4.4861 },
+    { nom: 'Quimper', lat: 47.9960, lon: -4.1024 },
+    { nom: 'Lorient', lat: 47.7483, lon: -3.3700 },
+    { nom: 'Saint-Brieuc', lat: 48.5141, lon: -2.7603 },
+    { nom: 'Rennes', lat: 48.1173, lon: -1.6778 },
+    { nom: 'Nantes', lat: 47.2184, lon: -1.5536 },
+    { nom: 'Paris', lat: 48.8566, lon: 2.3522 },
+    { nom: 'Lyon', lat: 45.7640, lon: 4.8357 },
+    { nom: 'Bordeaux', lat: 44.8378, lon: -0.5792 },
+    { nom: 'Toulouse', lat: 43.6047, lon: 1.4442 },
+    { nom: 'Marseille', lat: 43.2965, lon: 5.3698 },
+    { nom: 'Lille', lat: 50.6292, lon: 3.0573 },
+    { nom: 'Strasbourg', lat: 48.5734, lon: 7.7521 },
+  ].map((l) => ({ ...l, fuseau: 'Europe/Paris' }))
+  const LIEU_CLE = 'horizon-ouvert.lieu.v1'
+  let LIEU = LIEUX[0]
+  let lieuLisible = true
+  try {
+    const brut = localStorage.getItem(LIEU_CLE)
+    if (brut) {
+      const l = JSON.parse(brut)
+      if (l && typeof l.nom === 'string' && Number.isFinite(l.lat) && Number.isFinite(l.lon)) LIEU = { fuseau: 'Europe/Paris', ...l }
+    }
+  } catch (e) { lieuLisible = false } // stockage illisible : on ne l'écrasera pas
+  function choisirLieu(l) {
+    LIEU = { fuseau: 'Europe/Paris', ...l }
+    if (lieuLisible) {
+      try { localStorage.setItem(LIEU_CLE, JSON.stringify(LIEU)) } catch (e) { /* stockage plein ou fermé */ }
+    }
+    etat.meteo = null
+    majCiel()
+    lireMeteo()
+    prevenir()
+    return LIEU
+  }
+  // Une ville par son nom (géocodage Open-Meteo, sans clé). Renvoie le lieu, ou null.
+  async function chercherLieu(texte) {
+    const q = new URLSearchParams({ name: texte.trim(), count: '1', language: 'fr', format: 'json' })
+    try {
+      const d = await json('https://geocoding-api.open-meteo.com/v1/search?' + q)
+      const r = d.results && d.results[0]
+      if (!r) return null
+      return choisirLieu({ nom: r.name, lat: r.latitude, lon: r.longitude, fuseau: r.timezone || 'Europe/Paris' })
+    } catch (e) { console.warn('[direct] lieu introuvable', e); return null }
+  }
   const A = window.ASTRES
   const T = window.HUB_THEME
   const RAD = Math.PI / 180
@@ -61,13 +110,15 @@
 
   async function lireMeteo() {
     const q = new URLSearchParams({
-      latitude: String(PARIS.lat), longitude: String(PARIS.lon),
+      latitude: String(LIEU.lat), longitude: String(LIEU.lon),
       current: 'temperature_2m,weather_code,cloud_cover,precipitation,rain,showers,snowfall,wind_speed_10m',
-      timezone: 'Europe/Paris',
+      timezone: 'auto',
     })
+    const pour = LIEU
     try {
       const d = await json('https://api.open-meteo.com/v1/forecast?' + q)
       const c = d.current || {}
+      if (pour !== LIEU) return // on a changé de lieu entre-temps
       etat.meteo = {
         temperature: c.temperature_2m, code: c.weather_code, nuages: c.cloud_cover || 0,
         pluie: (c.rain || 0) + (c.showers || 0) + (c.weather_code >= 51 && c.weather_code <= 67 ? 0.2 : 0),
@@ -174,8 +225,8 @@
   function majCiel() {
     if (!groupeCiel) return
     const maintenant = new Date()
-    const s = A.soleil(maintenant, PARIS.lat, PARIS.lon)
-    const l = A.lune(maintenant, PARIS.lat, PARIS.lon)
+    const s = A.soleil(maintenant, LIEU.lat, LIEU.lon)
+    const l = A.lune(maintenant, LIEU.lat, LIEU.lon)
     const nuages = etat.meteo ? etat.meteo.nuages / 100 : 0
     const voile = 1 - 0.75 * nuages
     soleilSp.position.copy(direction(s.azimut, s.elevation, 420))
@@ -373,9 +424,9 @@
     // Le soleil au zénith
     ctx.fillStyle = 'rgba(255,209,102,0.9)'
     ctx.beginPath(); ctx.arc(X(nuit.lonSub), Y(nuit.latSub), H * 0.012, 0, Math.PI * 2); ctx.fill()
-    // Paris
+    // Le lieu choisi
     ctx.fillStyle = C.texte
-    ctx.beginPath(); ctx.arc(X(PARIS.lon), Y(PARIS.lat), H * 0.006, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.arc(X(LIEU.lon), Y(LIEU.lat), H * 0.006, 0, Math.PI * 2); ctx.fill()
     // Séismes (24 h) : des cercles dorés, plus grands pour les plus forts.
     const seismes = etat.seismes || []
     seismes.forEach((s) => {
@@ -419,7 +470,7 @@
     const y0 = haut + lh + H * 0.075
     lignes.forEach((l, i) => ctx.fillText(l, m, y0 + i * H * 0.065, lw))
     // Les trois vues, en bas : la carte se touche pour passer à la suivante.
-    const vues = ['Station spatiale', 'Séismes', 'Ciel de Paris']
+    const vues = ['Station spatiale', 'Séismes', 'Ciel de ' + LIEU.nom]
     ctx.font = `500 ${H * 0.038}px ${SANS}`
     ctx.textAlign = 'right'
     let x = W - m
@@ -433,7 +484,7 @@
     ctx.fillText('Touche la carte :', x, H - m * 0.9)
   }
 
-  const fmtHeure = (dt) => (dt ? dt.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ') : '—')
+  const fmtHeure = (dt) => (dt ? dt.toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit', timeZone: LIEU.fuseau || 'Europe/Paris' }).replace(':', ' h ') : '—')
   const nombre = (n, dec) => n.toLocaleString('fr-FR', { maximumFractionDigits: dec || 0 })
   function ilYa(t) {
     const min = Math.round((Date.now() - t) / 60000)
@@ -462,12 +513,12 @@
       ]
     }
     const maintenant = new Date()
-    const lc = A.leverCoucher(maintenant, PARIS.lat, PARIS.lon)
-    const l = A.lune(maintenant, PARIS.lat, PARIS.lon)
+    const lc = A.leverCoucher(maintenant, LIEU.lat, LIEU.lon)
+    const l = A.lune(maintenant, LIEU.lat, LIEU.lon)
     const m = etat.meteo
     return [
       `Lever du soleil à ${fmtHeure(lc.lever)}, coucher à ${fmtHeure(lc.coucher)}. Lune : ${A.nomPhase(l.phase)}, éclairée à ${Math.round(l.eclairee * 100)} %.`,
-      m ? `À Paris : ${nombre(m.temperature)} °C, ${m.mot}, vent ${nombre(m.vent)} km/h. Le ciel du Hub suit ce temps-là (Open-Meteo).` : 'La météo de Paris arrive…',
+      m ? `À ${LIEU.nom} : ${nombre(m.temperature)} °C, ${m.mot}, vent ${nombre(m.vent)} km/h. Le ciel du Hub suit ce temps-là (Open-Meteo).` : `La météo de ${LIEU.nom} arrive…`,
     ]
   }
 
@@ -493,7 +544,51 @@
     })
     salleEl.addEventListener('sortie-salle', () => { minuteurs.forEach(clearInterval); minuteurs = [] })
     abonnes.add(() => { if (salle === 'observatoire') redessiner() })
+
+    // Sous la carte : le lieu (la ville suivante à chaque appui), et une autre ville
+    // par son nom, à taper (sur ordinateur ; au casque, la liste suffit).
+    const libelle = () => '◎  Lieu : ' + LIEU.nom
+    const lieuB = outils.plaque(salleEl, {
+      w: 1.0, h: 0.22, dessin: 'bouton', donnees: { texte: libelle() }, position: '-0.55 0.86 -2.62', rotation: '-15 0 0',
+      clic: () => { window.DIRECT.lieuSuivant(); outils.maj(lieuB, { texte: libelle() }) },
+    })
+    outils.plaque(salleEl, {
+      w: 0.9, h: 0.22, dessin: 'bouton', donnees: { texte: 'Autre ville…' }, position: '0.5 0.86 -2.62', rotation: '-15 0 0',
+      clic: () => demanderVille((l) => outils.maj(lieuB, { texte: l ? libelle() : '◎  Ville introuvable' })),
+    })
+    abonnes.add(() => { if (lieuB.donnees.texte !== libelle() && !/introuvable/.test(lieuB.donnees.texte)) outils.maj(lieuB, { texte: libelle() }) })
     return el
+  }
+
+  // Un petit champ en haut de l'écran pour taper une ville (hors VR seulement :
+  // en mode immersif, le casque n'affiche pas les éléments de la page).
+  let champVille = null
+  function demanderVille(fini) {
+    const scene = document.querySelector('a-scene')
+    if (scene && scene.is('vr-mode')) { fini(LIEU); return }
+    if (!champVille) {
+      champVille = document.createElement('input')
+      champVille.type = 'text'
+      champVille.placeholder = 'Une ville, puis Entrée (Échap pour annuler)'
+      champVille.maxLength = 80
+      Object.assign(champVille.style, {
+        position: 'fixed', left: '50%', transform: 'translateX(-50%)', top: '12px', zIndex: '10', width: '420px',
+        font: '18px Inter, system-ui, sans-serif', padding: '8px 12px', borderRadius: '10px',
+        background: 'rgba(18,26,50,0.92)', color: '#EAF0FA', border: '1px solid rgba(79,209,255,0.7)',
+      })
+      document.body.appendChild(champVille)
+    }
+    champVille.value = ''
+    champVille.style.display = 'block'
+    champVille.focus()
+    champVille.onkeydown = async (ev) => {
+      ev.stopPropagation()
+      if (ev.key === 'Escape') { champVille.style.display = 'none'; return }
+      if (ev.key !== 'Enter' || !champVille.value.trim()) return
+      const l = await chercherLieu(champVille.value)
+      champVille.style.display = 'none'
+      fini(l)
+    }
   }
 
   window.DIRECT = {
@@ -502,6 +597,15 @@
     etat,
     surTerre,
     motMeteo,
+    LIEUX,
+    lieu: () => LIEU,
+    choisirLieu,
+    chercherLieu,
+    // Lieu suivant dans la liste (après une ville cherchée : on repart du début).
+    lieuSuivant() {
+      const i = LIEUX.findIndex((l) => l.nom === LIEU.nom)
+      return choisirLieu(LIEUX[(i + 1) % LIEUX.length])
+    },
     // Le Hub prévient à chaque changement de salle.
     salle(id) {
       salle = id
