@@ -23,7 +23,15 @@ useSeoMeta({
       <p class="loop">Observer. Discerner. Ajuster.</p>
     </section>
 
-    <NuxtLink to="/app" class="button">Ouvrir mon horizon</NuxtLink>
+    <div class="entrees">
+      <NuxtLink to="/app" class="button">Ouvrir mon horizon</NuxtLink>
+      <!-- Le Hub est servi tel quel (fichiers statiques), pas par Nuxt : un lien ordinaire. -->
+      <a href="/hub/" class="secondaire">Visiter le Hub, sans compte</a>
+    </div>
+    <p class="muted precision">
+      Le Hub est libre : des salles pour s’informer, apprendre, pratiquer et discerner, sur ordinateur ou au casque VR.
+      Ce que tu y fais reste dans ton navigateur. Le compte sert à ton espace personnel, qui garde tes notes d’un appareil à l’autre.
+    </p>
   </main>
 </template>
 
@@ -35,4 +43,7 @@ useSeoMeta({
 .manifesto { text-align: left; max-width: 520px; margin: 0 auto 40px; }
 .domains { color: var(--ink-soft); }
 .loop { font-weight: 600; }
+.entrees { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: center; align-items: center; }
+.secondaire { font-weight: 600; padding: 10px 4px; }
+.precision { max-width: 460px; margin: 20px auto 0; font-size: 0.95rem; }
 </style>
