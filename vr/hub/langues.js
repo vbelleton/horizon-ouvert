@@ -246,7 +246,14 @@
       maj(tableau, {
         lignes: b.vues
           ? [
-            { t: `${b.vues} phrase${b.vues > 1 ? 's' : ''} rencontrée${b.vues > 1 ? 's' : ''}, dont ${b.ancrees} bien ancrée${b.ancrees > 1 ? 's' : ''} (revue${b.ancrees > 1 ? 's' : ''} à plus de deux semaines).`, serif: true },
+            // « dont 0 ancrée » se lisait « 1 ancrée » juste après un « Pas encore » : on le dit en mots.
+            {
+              t: `${b.vues} phrase${b.vues > 1 ? 's' : ''} rencontrée${b.vues > 1 ? 's' : ''}. `
+                + (b.ancrees
+                  ? `${b.ancrees === b.vues ? (b.vues > 1 ? 'Toutes sont' : 'Elle est') : `${b.ancrees} ${b.ancrees > 1 ? 'sont' : 'est'}`} bien ancrée${b.ancrees > 1 ? 's' : ''} (revue${b.ancrees > 1 ? 's' : ''} à plus de deux semaines).`
+                  : 'Aucune n’est encore ancrée : une phrase l’est quand elle revient à plus de deux semaines.'),
+              serif: true,
+            },
             { t: b.dues ? `${b.dues} à revoir aujourd’hui.` : quand ? `Rien à revoir aujourd’hui. Prochaine révision ${quand}.` : 'Rien à revoir pour l’instant.', ton: b.dues ? 'sauge' : 'doux' },
             { t: `${b.restantes} nouvelles phrases t’attendent, cinq par séance.`, ton: 'doux', petit: true },
           ]

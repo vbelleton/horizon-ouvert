@@ -309,21 +309,29 @@
     ctx.fillText(d.date || '', W / 2, H * 0.86)
   }
 
+  // Le disque cliquable déborde un peu de l'anneau (rayon 0,47 m) : on clique sur
+  // tout le cercle qu'on voit, anneau compris. Le verre, lui, s'arrête à l'anneau.
+  const DISQUE_PORTAIL = 1.08 // diamètre de la zone cliquable, en mètres
+  const VERRE_PORTAIL = 0.92 / DISQUE_PORTAIL // part du diamètre que remplit le verre
+
   DESSINS.portail = (ctx, W, H, d) => {
     // Un disque de verre, éclairé de l'intérieur par la teinte de la salle.
     const teinte = d.actif ? d.teinte || C.cyan : C.eteint
-    const g = ctx.createRadialGradient(W / 2, H / 2, W * 0.04, W / 2, H / 2, W / 2)
+    const R = (W / 2) * VERRE_PORTAIL
+    const g = ctx.createRadialGradient(W / 2, H / 2, W * 0.04, W / 2, H / 2, R)
     g.addColorStop(0, T.alpha(teinte, 0.42))
     g.addColorStop(0.6, 'rgba(18,26,50,0.72)')
     g.addColorStop(1, 'rgba(11,16,32,0.9)')
     ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, H)
+    ctx.beginPath()
+    ctx.arc(W / 2, H / 2, R, 0, Math.PI * 2)
+    ctx.fill()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = d.actif ? C.texte : C.doux
     ctx.shadowColor = T.alpha(teinte, 0.9)
     ctx.shadowBlur = W * 0.06
-    ctx.font = `300 ${W * 0.3}px ${SANS}`
+    ctx.font = `300 ${W * 0.3 * VERRE_PORTAIL}px ${SANS}`
     ctx.fillText(d.signe || '', W / 2, H / 2)
     ctx.shadowBlur = 0
   }
@@ -619,7 +627,7 @@
       g.firstElementChild.setAttribute('animation', `property: rotation; to: 0 0 360; loop: true; dur: ${24000 + rang * 3000}; easing: linear`)
     }
     const entrer = p.lien ? () => ouvrirLien(p.lien) : p.actif ? () => allerA(p.id) : () => annoncer(`${p.nom} : cette salle n’est pas encore ouverte.`)
-    plaque(g, { w: 0.92, h: 0.92, dessin: 'portail', donnees: p, position: '0 1.72 -0.01', clic: entrer, forme: 'disque' })
+    plaque(g, { w: DISQUE_PORTAIL, h: DISQUE_PORTAIL, dessin: 'portail', donnees: p, position: '0 1.72 -0.01', clic: entrer, forme: 'disque' })
     plaque(g, { w: 0.98, h: 0.3, dessin: 'etiquette', donnees: p, position: '0 0.98 0.02', clic: entrer })
     s.appendChild(g)
   }
@@ -842,6 +850,9 @@
     maj(lecture, Object.assign({}, n, { morceaux, page: 0, pages: morceaux.length || 1, complet: false }))
     maj(boutonsLecture.suite, { texte: 'Suite ▸' })
     montrerLecture(true)
+    // Le livre s'ouvre au centre : si on regardait une colonne de côté, on ne le
+    // verrait pas et le clic semblerait sans effet. Le regard revient vers lui.
+    regarderDevant(true)
     chargerArticle(n)
   }
 
@@ -2664,9 +2675,15 @@
       w: 1.6, h: 0.5, dessin: 'bouton', position: '0 0.95 -2.6', rotation: '-25 0 0',
       donnees: { texte: 'Une minute' },
       clic: () => {
-        if (horloge) return
+        // Pendant la minute, le même bouton l'arrête : on peut toujours sortir.
+        if (horloge) {
+          arreter()
+          maj(minuteur, { texte: 'Une minute' })
+          maj(titre, { titre: 'Silence', texte: 'Arrêté. Tu peux reprendre quand tu veux.' })
+          return
+        }
         fin = Date.now() + 60000
-        maj(minuteur, { texte: 'En cours…' })
+        maj(minuteur, { texte: 'Arrêter' })
         tic()
         horloge = setInterval(tic, 1000)
       },
@@ -3097,8 +3114,130 @@
     })
   }
 
-  async function allerA(id, sansFondu) {
-    if (!salles[id] || id === salleCourante) return
+  // ---- La vue -------------------------------------------------------------------
+  //
+  // Chaque salle s'ouvre face à son contenu (vers -z). Sans cela, on entrait avec
+  // le cap qu'on avait dans le Hub pour viser le portail : dans les Actualités ou
+  // le Cap, on se retrouvait dos au contenu, devant une scène vide.
+  // - Sur ordinateur : la souris tourne la caméra (look-controls) ; on remet ce
+  //   cap à zéro, et le corps (rig) aussi.
+  // - Au casque : on ne commande pas la tête ; on tourne le corps pour que le
+  //   devant de la salle arrive là où la personne regarde (comme « recentrer »).
+  const camEl = document.getElementById('camera')
+  const rigEl = document.getElementById('rig')
+  let animVue = 0
+  function regardsBureau() {
+    const lc = camEl.components['look-controls']
+    return lc && lc.yawObject && lc.pitchObject && !scene.is('vr-mode') ? lc : null
+  }
+  // `inclinaison` (radians, négatif = vers le bas) : dans les salles, les boutons
+  // sont bas et proches ; un regard à peine baissé les montre avec le titre.
+  function remettreVue(inclinaison) {
+    if (scene.is('vr-mode')) { recentrer(); return }
+    animVue++
+    rigEl.object3D.rotation.y = 0
+    const lc = regardsBureau()
+    if (lc) { lc.yawObject.rotation.y = 0; lc.pitchObject.rotation.x = inclinaison || 0 }
+  }
+  // Tourne doucement la vue (ordinateur) vers un cap, en radians (0 = le devant).
+  function tournerVue(cap, ms) {
+    const lc = regardsBureau()
+    if (!lc) return
+    // On reporte le cap du corps dans celui de la caméra : un seul angle à animer.
+    const depart = lc.yawObject.rotation.y + rigEl.object3D.rotation.y
+    rigEl.object3D.rotation.y = 0
+    lc.yawObject.rotation.y = depart
+    let delta = (cap - depart) % (2 * Math.PI)
+    if (delta > Math.PI) delta -= 2 * Math.PI
+    if (delta < -Math.PI) delta += 2 * Math.PI
+    const p0 = lc.pitchObject.rotation.x
+    const t0 = performance.now()
+    const n = ++animVue
+    const pas = () => {
+      if (n !== animVue) return
+      const k = Math.min((performance.now() - t0) / (ms || 600), 1)
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+      lc.yawObject.rotation.y = depart + delta * e
+      lc.pitchObject.rotation.x = p0 * (1 - e)
+      if (k < 1) requestAnimationFrame(pas)
+    }
+    pas()
+  }
+  function capActuel() {
+    const lc = regardsBureau()
+    return lc ? lc.yawObject.rotation.y + rigEl.object3D.rotation.y : 0
+  }
+  // Ramener le regard vers le devant de la salle (là où s'ouvre le livre).
+  function regarderDevant(doux) {
+    if (scene.is('vr-mode')) {
+      if (!doux) { recentrer(); return }
+      fondu(0, 1, 160).then(() => { recentrer(); return fondu(1, 0, 260) })
+      return
+    }
+    if (doux) tournerVue(0, 700)
+    else remettreVue()
+  }
+  // Sur ordinateur, les flèches tournent la vue (la souris n'est pas obligatoire).
+  window.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return
+    if (ev.target && ev.target.closest && ev.target.closest('input, textarea, select, button, a, [role="dialog"]')) return
+    const pas = THREE.MathUtils.degToRad(25)
+    if (ev.key === 'ArrowLeft') { tournerVue(capActuel() + pas, 300); ev.preventDefault() }
+    else if (ev.key === 'ArrowRight') { tournerVue(capActuel() - pas, 300); ev.preventDefault() }
+  })
+  // Champ de vision sur écran : 80° en hauteur (valeur d'A-Frame) étire beaucoup
+  // les bords d'un écran large, où les étiquettes deviennent petites et penchées.
+  // Au casque, c'est le casque qui fixe le champ de vision : ceci ne joue pas.
+  function ajusterChamp() {
+    const r = window.innerWidth / Math.max(1, window.innerHeight)
+    camEl.setAttribute('camera', 'fov', r > 1.2 ? 70 : r > 0.9 ? 75 : 80)
+  }
+  ajusterChamp()
+  window.addEventListener('resize', ajusterChamp)
+
+  // ---- L'historique du navigateur ------------------------------------------------
+  //
+  // Entrer dans une salle depuis le Hub ajoute une page à l'historique : le bouton
+  // Précédent du navigateur ramène au Hub au lieu de quitter le site. D'une salle
+  // à une autre, on remplace : Précédent ramène toujours au Hub.
+  function noterHistorique(id, venantDe, depuisHistorique) {
+    if (depuisHistorique) return
+    const etat = history.state && history.state.hoSalle ? history.state : null
+    if (id === 'hub') {
+      // On était entré par le Hub : revenir en arrière garde l'historique propre.
+      if (etat) history.back()
+      else history.replaceState(null, '', location.pathname + location.search)
+    } else if (venantDe === 'hub') {
+      history.pushState({ hoSalle: id }, '', '#' + id)
+    } else {
+      history.replaceState(etat ? { hoSalle: id } : null, '', '#' + id)
+    }
+  }
+  function suivreAdresse() {
+    const voulu = decodeURIComponent(location.hash.slice(1))
+    if (voulu && !salles[voulu]) avertirSalleInconnue(voulu)
+    allerA(salles[voulu] ? voulu : 'hub', false, true)
+  }
+  window.addEventListener('popstate', suivreAdresse)
+  window.addEventListener('hashchange', suivreAdresse)
+  function avertirSalleInconnue(voulu) {
+    const texte = `Il n’y a pas de salle « ${voulu.slice(0, 40)} ». Te voici dans le Hub.`
+    annoncer(texte)
+    window.dispatchEvent(new CustomEvent('hub:avis', { detail: { texte } }))
+  }
+
+  // Les noms à afficher hors de la scène (menu texte, titre de l'onglet).
+  const NOMS_SALLES = { hub: 'Le Hub', test: 'Salle d’essai' }
+  function nomSalle(id) {
+    const p = PORTAILS.find((x) => x.id === id)
+    return p ? p.nom : NOMS_SALLES[id] || id
+  }
+
+  let versSalle = null
+  async function allerA(id, sansFondu, depuisHistorique) {
+    if (!salles[id] || id === salleCourante || id === versSalle) return
+    versSalle = id
+    const venantDe = salleCourante
     if (!sansFondu) await fondu(0, 1, 280)
     if (salleCourante) {
       salles[salleCourante].emit('sortie-salle', null, false)
@@ -3114,8 +3253,12 @@
     poserCiel(id)
     if (window.DIRECT) window.DIRECT.salle(id)
     if (id !== 'actualites' && lecture) fermer()
+    remettreVue(id === 'hub' ? 0 : THREE.MathUtils.degToRad(-7))
     rafraichirCliquables()
-    history.replaceState(null, '', id === 'hub' ? location.pathname : '#' + id)
+    noterHistorique(id, venantDe, depuisHistorique)
+    versSalle = null
+    document.title = (id === 'hub' ? 'Le Hub' : nomSalle(id) + ' · Le Hub') + ' · Horizon Ouvert'
+    window.dispatchEvent(new CustomEvent('hub:salle', { detail: { id, nom: nomSalle(id) } }))
     if (!sansFondu) await fondu(1, 0, 380)
   }
 
@@ -3148,8 +3291,22 @@
       try { construire(OUTILS) } catch (e) { console.error('[hub] salle non construite', e) }
     }
     brancherManettes()
-    const depart = location.hash.slice(1)
-    allerA(salles[depart] ? depart : 'hub', true)
+    // Arrivée directe dans une salle (#langues) : le Hub est glissé en dessous dans
+    // l'historique, pour que Précédent y ramène au lieu de quitter le site.
+    const depart = decodeURIComponent(location.hash.slice(1))
+    history.replaceState(null, '', location.pathname + location.search)
+    allerA('hub', true)
+    if (salles[depart]) allerA(depart, true)
+    else if (depart) avertirSalleInconnue(depart)
+    // Pour le menu texte (menu.js) : la liste des activités et de quoi y aller.
+    window.HUB = {
+      familles: () => rangerPortails().map((f) => ({ nom: f.nom, portails: f.portails.map((p) => ({ id: p.id, nom: p.nom, sous: p.sous, lien: p.lien || null })) })),
+      allerA: (id) => allerA(id),
+      ouvrirLien,
+      salle: () => salleCourante,
+      nom: nomSalle,
+    }
+    window.dispatchEvent(new CustomEvent('hub:pret', { detail: { id: salleCourante, nom: nomSalle(salleCourante) } }))
     window.__hub = { allerA, salles: () => salleCourante } // pour les tests
   }
 
