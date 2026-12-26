@@ -19,7 +19,7 @@
     or: '#FFD166',
     texte: '#EAF0FA',
     clair: '#C9D3E6', // textes longs (explications, articles)
-    doux: '#9AA6BD',
+    doux: '#AAB5CA', // sous-titres, sources : assez clair pour se lire en périphérie
     eteint: '#56607A',
     juste: '#4FD1FF', // « juste » se dit en cyan, calmement
     trait: '#C9D3E6', // figures de géométrie

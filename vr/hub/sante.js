@@ -117,7 +117,7 @@
       const auj = jours[aujourdhui()] || {}
       if (rang < QUESTIONS.length) {
         const q = QUESTIONS[rang]
-        maj(panneau, { sur: `Santé · ${rang + 1} sur ${QUESTIONS.length}`, titre: q.titre, texte: lisible ? '' : 'Tes réponses précédentes n’ont pas pu être lues : celles-ci ne seront pas enregistrées.' })
+        maj(panneau, { sur: `Santé · ${rang + 1} sur ${QUESTIONS.length}`, titre: q.titre, texte: !lisible ? 'Tes réponses précédentes n’ont pas pu être lues : celles-ci ne seront pas enregistrées.' : rang === 0 ? 'Tes réponses restent dans ce navigateur, sur cet appareil. Rien n’est envoyé.' : '' })
         reponses.forEach((el, k) => {
           maj(el, { texte: q.reponses[k], plein: auj[q.id] === k })
           el.setAttribute('visible', true)
