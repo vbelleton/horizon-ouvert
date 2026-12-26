@@ -1,6 +1,6 @@
 import { SOURCES, choisir, lireFlux, type Nouvelle, type Rubrique } from '../utils/flux'
 
-// Les nouvelles du Hub : 3 rubriques, jusqu'à 10 titres chacune, relues au plus toutes les
+// Les nouvelles du Hub : 4 rubriques, jusqu'à 10 titres chacune, relues au plus toutes les
 // 10 minutes. Les flux sont lus ici (et non dans le navigateur) parce que les
 // sites de presse n'autorisent pas la lecture directe depuis une autre page.
 
@@ -12,6 +12,7 @@ const RUBRIQUES: { id: Rubrique; nom: string }[] = [
   { id: 'france', nom: 'France' },
   { id: 'monde', nom: 'Monde' },
   { id: 'comprendre', nom: 'Comprendre' },
+  { id: 'regarder', nom: 'À regarder' },
 ]
 
 async function lire(url: string, nom: string): Promise<Nouvelle[]> {

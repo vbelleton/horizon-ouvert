@@ -4,7 +4,7 @@
 // Le Hub montre peu de nouvelles, choisies : trois rubriques, trois titres
 // chacune, pas de défilement infini. Être informé, pas submergé.
 
-export type Rubrique = 'france' | 'monde' | 'comprendre'
+export type Rubrique = 'france' | 'monde' | 'comprendre' | 'regarder'
 
 export type Source = {
   rubrique: Rubrique
@@ -22,8 +22,8 @@ export type Nouvelle = {
   video: string | null // lien vers une vidéo, quand le flux en annonce une
 }
 
-// Sources gratuites, francophones, sans compte. Deux par rubrique : si l'une
-// tombe, l'autre suffit.
+// Sources gratuites, francophones, sans compte. Au moins deux par rubrique : si
+// l'une tombe, l'autre suffit.
 export const SOURCES: Source[] = [
   { rubrique: 'france', nom: 'franceinfo', url: 'https://www.francetvinfo.fr/titres.rss' },
   { rubrique: 'france', nom: 'Le Monde', url: 'https://www.lemonde.fr/rss/une.xml' },
@@ -31,7 +31,19 @@ export const SOURCES: Source[] = [
   { rubrique: 'monde', nom: 'Courrier international', url: 'https://www.courrierinternational.com/feed/all/rss.xml' },
   { rubrique: 'comprendre', nom: 'The Conversation', url: 'https://theconversation.com/fr/articles.atom' },
   { rubrique: 'comprendre', nom: 'Le Monde Sciences', url: 'https://www.lemonde.fr/sciences/rss_full.xml' },
+  // À regarder : des chaînes de vulgarisation francophones reconnues, une par
+  // discipline (histoire, sciences, économie, philosophie, maths), lues par
+  // le flux public de YouTube. Chaque titre est une vidéo.
+  { rubrique: 'regarder', nom: 'Nota Bene', url: youtube('UCP46_MXP_WG_auH88FnfS1A') },
+  { rubrique: 'regarder', nom: 'Science Étonnante', url: youtube('UCaNlbnghtwlsGF-KzAFThqA') },
+  { rubrique: 'regarder', nom: 'Heu?reka', url: youtube('UC7sXGI8p8PvKosLWagkK9wQ') },
+  { rubrique: 'regarder', nom: 'Monsieur Phi', url: youtube('UCqA8H22FwgBVcF3GJpp0MQw') },
+  { rubrique: 'regarder', nom: 'Mickaël Launay', url: youtube('UC4PasDd25MXqlXBogBw9CAg') },
 ]
+
+function youtube(chaine: string): string {
+  return `https://www.youtube.com/feeds/videos.xml?channel_id=${chaine}`
+}
 
 export const PAR_RUBRIQUE = 3
 const RESUME_MAX = 420
@@ -122,7 +134,7 @@ export function lireFlux(xml: string, source: string): Nouvelle[] {
       : texteBrut(balise(bloc!, 'link') ?? '') || texteBrut(balise(bloc!, 'guid') ?? '')
     if (!titre || !lien || !/^https?:\/\//.test(lien)) continue
     const resume = texteBrut(
-      balise(bloc!, 'description') ?? balise(bloc!, 'summary') ?? balise(bloc!, 'content') ?? '',
+      balise(bloc!, 'description') ?? balise(bloc!, 'summary') ?? balise(bloc!, 'content') ?? balise(bloc!, 'media:description') ?? '',
     )
     // Texte long : content:encoded (RSS) ou content (Atom), s'il dit plus que le résumé.
     const long = texteBrut(balise(bloc!, 'content:encoded') ?? (type!.toLowerCase() === 'entry' ? balise(bloc!, 'content') ?? '' : ''))

@@ -756,9 +756,10 @@
     une = { el: elUne, nouvelle: null }
 
     const colonnes = [
-      { id: 'france', nom: 'France', angle: -40 },
-      { id: 'monde', nom: 'Monde', angle: 0 },
-      { id: 'comprendre', nom: 'Comprendre', angle: 40 },
+      { id: 'france', nom: 'France', angle: -54 },
+      { id: 'monde', nom: 'Monde', angle: -18 },
+      { id: 'comprendre', nom: 'Comprendre', angle: 18 },
+      { id: 'regarder', nom: 'À regarder', angle: 54 },
     ]
     const parColonne = {}
     colonnes.forEach((col) => {
