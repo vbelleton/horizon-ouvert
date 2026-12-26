@@ -555,9 +555,11 @@
   const PORTAILS = [
     { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: C.or },
     { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: C.or },
+    { id: 'sante', nom: 'Santé', sous: 'Dix secondes', signe: '♡', actif: true, teinte: C.or },
     { id: 'observatoire', nom: 'Observatoire', sous: 'Le monde en direct', signe: '◎', actif: true, teinte: C.cyan },
     { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: C.cyan },
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: C.cyan },
+    { id: 'reperage', nom: 'Repérage', sous: 'Où sont mes lacunes', signe: '⌖', actif: true, teinte: C.or },
     { id: 'classe', nom: 'Une classe', sous: 'Leçon du jour', signe: '✎', actif: true, teinte: C.cyan },
     { id: 'gare', nom: 'Une gare', sous: 'Le tableau des départs', signe: '⇢', actif: true, teinte: C.cyan },
     { id: 'exercer', nom: 'S’exercer', sous: 'Calcul, maths, géométrie', signe: '÷', actif: true, teinte: C.cyan },
@@ -590,9 +592,9 @@
   // « Discerner » : une salle ajoutée sans être rangée apparaît quand même.
   const FAMILLES = [
     { nom: 'S’informer', ids: ['actualites', 'observatoire', 'gare'] },
-    { nom: 'Apprendre', ids: ['apprendre', 'classe', 'frise', 'langues', 'udemy'] },
+    { nom: 'Apprendre', ids: ['reperage', 'apprendre', 'classe', 'frise', 'langues', 'udemy'] },
     { nom: 'Pratiquer', ids: ['exercer', 'entrainement', 'dessin', 'poum'] },
-    { nom: 'Discerner', ids: ['silence', 'domaines', 'carriere', 'cieux', 'site', 'patrimoine', 'cap'] },
+    { nom: 'Discerner', ids: ['silence', 'sante', 'domaines', 'carriere', 'cieux', 'site', 'patrimoine', 'cap'] },
   ]
 
   function rangerPortails() {
@@ -755,9 +757,10 @@
     une = { el: elUne, nouvelle: null }
 
     const colonnes = [
-      { id: 'france', nom: 'France', angle: -40 },
-      { id: 'monde', nom: 'Monde', angle: 0 },
-      { id: 'comprendre', nom: 'Comprendre', angle: 40 },
+      { id: 'france', nom: 'France', angle: -54 },
+      { id: 'monde', nom: 'Monde', angle: -18 },
+      { id: 'comprendre', nom: 'Comprendre', angle: 18 },
+      { id: 'regarder', nom: 'À regarder', angle: 54 },
     ]
     const parColonne = {}
     colonnes.forEach((col) => {
@@ -1752,8 +1755,45 @@
 
   // ---- Une classe ----------------------------------------------------------------
   //
-  // Pièce fermée : sol, murs, plafond, tableau noir (la leçon du jour, la même
-  // que dans Apprendre), bureaux alignés, une fenêtre sur le dehors.
+  // Pièce fermée : sol, murs, plafond, tableau, bureaux alignés, une fenêtre.
+  // La leçon du jour suit la méthode : expliquer une notion qui manque (repérée
+  // dans Repérage ou ratée dans Apprendre), puis la faire pratiquer avec une
+  // question du même domaine, puis s'arrêter. On repart avec une phrase.
+  // Sans lacune connue, la leçon part du savoir du jour.
+
+  DESSINS.tableau = (ctx, W, H, d) => {
+    // Un tableau d'ardoise : bleu nuit profond, cadre doré discret, craie claire.
+    rect(ctx, 4, 4, W - 8, H - 8, 18, '#0E1628', T.alpha(C.or, 0.35))
+    const m = 56
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.05}px ${SANS}`
+    T.capitales(ctx, d.sur || 'La leçon du jour', m, H * 0.1)
+    if (d.domaine) {
+      ctx.fillStyle = C.doux
+      ctx.font = `${H * 0.045}px ${SANS}`
+      ctx.fillText(d.domaine, m, H * 0.17)
+    }
+    ctx.fillStyle = C.texte
+    ctx.font = `600 ${H * 0.07}px ${SERIF}`
+    let y = paragraphe(ctx, d.titre || '', m, H * 0.29, W - 2 * m, H * 0.085, 3)
+    if (d.cle) {
+      ctx.fillStyle = C.juste
+      ctx.font = `600 ${H * 0.06}px ${SANS}`
+      y = paragraphe(ctx, '→ ' + d.cle, m, y + H * 0.02, W - 2 * m, H * 0.075, 2)
+    }
+    if (d.texte) {
+      ctx.fillStyle = C.clair
+      ctx.font = `${H * 0.054}px ${SERIF}`
+      paragraphe(ctx, d.texte, m, y + H * 0.04, W - 2 * m, H * 0.07, 7)
+    }
+  }
+
+  function jourLocal() {
+    const auj = new Date()
+    return Math.floor(Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate()) / 86400000)
+  }
 
   function construireClasse() {
     const s = nouvelleSalle('classe')
@@ -1764,30 +1804,125 @@
       <a-plane position="-5 1.6 -3" rotation="0 90 0" width="8" height="3.2" color="${V.classeMur}"></a-plane>
       <a-plane position="5 1.6 -3" rotation="0 -90 0" width="8" height="3.2" color="${V.classeMur}"></a-plane>
       <a-plane position="0 1.6 1" rotation="0 180 0" width="10" height="3.2" color="${V.classeMur}"></a-plane>
-      <a-box position="0 1.02 -6.9" width="2.8" height="0.03" depth="0.04" color="${V.classeTablette}" material="emissive: ${C.or}; emissiveIntensity: 0.25"></a-box>
+      <a-box position="0 1.42 -3.55" width="2.9" height="0.03" depth="0.06" color="${V.classeTablette}" material="emissive: ${C.or}; emissiveIntensity: 0.25"></a-box>
+      <a-cylinder position="-1.3 0.7 -3.6" radius="0.025" height="1.4" color="${V.classeBureau}"></a-cylinder>
+      <a-cylinder position="1.3 0.7 -3.6" radius="0.025" height="1.4" color="${V.classeBureau}"></a-cylinder>
     `
     // Fenêtre : un rectangle plus clair dans le mur du fond, ciel derrière.
     const fenetre = document.createElement('a-plane')
-    fenetre.setAttribute('position', '2.8 1.7 -6.95')
-    fenetre.setAttribute('width', '2.2')
+    fenetre.setAttribute('position', '3.3 1.7 -6.95')
+    fenetre.setAttribute('width', '1.9')
     fenetre.setAttribute('height', '1.8')
     fenetre.setAttribute('color', V.classeFenetre)
     fenetre.setAttribute('material', `emissive: ${V.classeFenetre}; emissiveIntensity: 0.15`)
     s.appendChild(fenetre)
-    // Bureaux : trois rangées de deux.
+    // Bureaux : trois rangées de deux, derrière la personne et sur les côtés.
     for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
       const b = document.createElement('a-box')
-      b.setAttribute('position', `${-1.2 + c * 2.4} 0.72 ${-4.2 + r * 1.3}`)
+      b.setAttribute('position', `${-2.6 + c * 5.2} 0.72 ${-4.2 + r * 1.3}`)
       b.setAttribute('width', '1.1')
       b.setAttribute('height', '0.05')
       b.setAttribute('depth', '0.6')
       b.setAttribute('color', V.classeBureau)
       s.appendChild(b)
     }
-    // Tableau : une toile posée sur le mur du fond, à gauche de la fenêtre.
-    plaque(s, { w: 2.6, h: 1.25, dessin: 'savoir', donnees: { q: savoirDuJour() }, position: '-2.0 1.7 -6.9' })
-    // Retour : un bouton devant soi, au sol.
-    plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
+    // Le tableau, sur pieds, assez près pour être lu depuis sa place.
+    const tableau = plaque(s, { w: 2.9, h: 1.45, dessin: 'tableau', donnees: {}, position: '0 2.17 -3.58' })
+    // Les réponses, sur le pupitre devant soi.
+    const choix = [0, 1, 2].map((k) => plaque(s, {
+      w: 2.0, h: 0.19, dessin: 'choix', position: `0 ${1.34 - k * 0.23} -2.3`,
+      clic: () => repondre(k),
+    }))
+    const action = plaque(s, { w: 1.2, h: 0.2, dessin: 'bouton', donnees: { texte: 'À toi de pratiquer', plein: true }, position: '0 0.66 -2.0', rotation: '-20 0 0', clic: () => agir() })
+    plaque(s, { w: 1.0, h: 0.22, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '-1.5 0.66 -1.8', rotation: '-20 30 0', clic: () => allerA('hub') })
+
+    let mode = 'notion' // notion | pratique | reponse | fin
+    let lecon = null
+    let ordre = []
+
+    function montrer(el, oui) { el.setAttribute('visible', oui); el.dataset.clic = oui ? '1' : '' }
+    function montrerChoix(oui, cliquables) {
+      choix.forEach((el) => { el.setAttribute('visible', oui); el.dataset.clic = oui && cliquables ? '1' : '' })
+    }
+
+    function preparer() {
+      const R = window.REPERAGE
+      const etat = R ? R.lire().etat : null
+      lecon = R ? R.lecon(etat, banque, derniere, jourLocal()) : (savoirDuJour() ? { notion: savoirDuJour(), pratique: null, source: 'savoir' } : null)
+    }
+
+    function notion() {
+      mode = 'notion'
+      preparer()
+      montrerChoix(false)
+      if (!lecon) {
+        maj(tableau, { sur: 'La leçon du jour', titre: 'Pas de leçon pour l’instant.', texte: '' })
+        montrer(action, false)
+        rafraichirCliquables()
+        return
+      }
+      const n = lecon.notion
+      maj(tableau, {
+        sur: lecon.source === 'lacune' ? 'La leçon du jour · une notion qui t’a échappé' : 'La leçon du jour',
+        domaine: NOMS[n.d] || '',
+        titre: n.q,
+        cle: n.r[0],
+        texte: n.e,
+      })
+      maj(action, { texte: lecon.pratique ? 'À toi de pratiquer' : 'J’ai compris', plein: true })
+      montrer(action, true)
+      rafraichirCliquables()
+    }
+
+    function pratique() {
+      mode = 'pratique'
+      const q = lecon.pratique
+      ordre = melanger([0, 1, 2])
+      maj(tableau, { sur: 'À toi', domaine: NOMS[q.d] || '', titre: q.q, cle: '', texte: '' })
+      choix.forEach((el, k) => maj(el, { texte: q.r[ordre[k]], etat: '' }))
+      montrerChoix(true, true)
+      montrer(action, false)
+      rafraichirCliquables()
+    }
+
+    function repondre(k) {
+      if (mode !== 'pratique') return
+      mode = 'reponse'
+      const q = lecon.pratique
+      const juste = ordre[k] === 0
+      noter(q.id, juste)
+      choix.forEach((el, i) => maj(el, { etat: ordre[i] === 0 ? 'juste' : i === k ? 'fausse' : 'eteinte' }))
+      maj(tableau, { titre: juste ? 'Oui.' : `C’était : ${q.r[0]}.`, cle: '', texte: q.e })
+      maj(action, { texte: 'Terminer', plein: true })
+      montrer(action, true)
+      montrerChoix(true, false)
+      rafraichirCliquables()
+    }
+
+    function fin() {
+      mode = 'fin'
+      const n = lecon.notion
+      maj(tableau, {
+        sur: 'La leçon du jour',
+        domaine: NOMS[n.d] || '',
+        titre: 'C’est assez pour aujourd’hui.',
+        cle: '',
+        texte: `À emporter : ${n.q.replace(/\s*\?$/, '')} ? ${n.r[0]}. Demain, une autre leçon t’attendra ici.`,
+      })
+      montrerChoix(false)
+      maj(action, { texte: '↩  Retour au Hub', plein: false })
+      montrer(action, true)
+      rafraichirCliquables()
+    }
+
+    function agir() {
+      if (mode === 'notion') { if (lecon && lecon.pratique) pratique(); else fin() }
+      else if (mode === 'reponse') fin()
+      else if (mode === 'fin') allerA('hub')
+    }
+
+    s.addEventListener('entree-salle', () => { if (mode !== 'pratique' && mode !== 'reponse') notion() })
+    notion()
     return s
   }
 
@@ -1814,13 +1949,82 @@
     s.appendChild(banc)
     // Tableau des départs, suspendu au-dessus du quai, assez près pour être lu.
     const tableau = plaque(s, { w: 3.0, h: 1.8, dessin: 'departs', donnees: { sous: 'Chargement des titres…', heure: '' }, position: '0 1.85 -4.4' })
+    // Toucher le tableau mène aux Actualités, où chaque titre se lit en entier.
+    tableau.dataset.clic = '1'
+    tableau.setAttribute('survol', '')
+    tableau.addEventListener('click', () => allerA('actualites'))
+    // La destination du jour, sur un panneau du quai, à droite : une ville ou
+    // un lieu du monde, présenté par Wikipédia. Un par jour, pas davantage.
+    const dest = surCercle(52, 3.0, 0)
+    const gd = document.createElement('a-entity')
+    gd.setAttribute('position', dest.position)
+    gd.setAttribute('rotation', dest.rotation)
+    s.appendChild(gd)
+    const destination = plaque(gd, { w: 1.6, h: 1.25, dessin: 'destination', donnees: { nom: DESTINATIONS[jourLocal() % DESTINATIONS.length] }, position: '0 1.75 0' })
+    const enSavoir = plaque(gd, { w: 0.9, h: 0.17, dessin: 'bouton', donnees: { texte: 'En savoir plus ↗' }, position: '0 0.95 0.05', rotation: '-20 0 0', clic: () => ouvrirDehors(destination.donnees.lien, destination.donnees.titre) })
+    enSavoir.setAttribute('visible', false)
+    enSavoir.dataset.clic = ''
     // Retour au Hub.
     plaque(s, { w: 1.0, h: 0.24, dessin: 'bouton', donnees: { texte: '↩  Retour au Hub' }, position: '0 0.7 -1.6', rotation: '-20 0 0', clic: () => allerA('hub') })
 
-    s.addEventListener('entree-salle', () => chargerDeparts(tableau))
+    s.addEventListener('entree-salle', () => { chargerDeparts(tableau); chargerDestination(destination, enSavoir) })
     const horloge = setInterval(() => { if (salleCourante === 'gare') maj(tableau, { heure: heureCourante() }) }, 30000)
     s.addEventListener('sortie-salle', () => clearInterval(horloge))
     return s
+  }
+
+  // Villes et lieux du monde, un par jour (titres des articles de Wikipédia en français).
+  const DESTINATIONS = [
+    'Morlaix', 'Lisbonne', 'Kyoto', 'Istanbul', 'Marrakech', 'Saint-Pétersbourg', 'Buenos Aires', 'Le Caire',
+    'Venise', 'Québec (ville)', 'Samarcande', 'Jérusalem', 'Prague', 'Hanoï', 'Dakar', 'Cracovie', 'Carthagène des Indes',
+    'Édimbourg', 'Tombouctou', 'Rome', 'Varanasi', 'Petra', 'Séville', 'Vienne (Autriche)', 'Addis-Abeba', 'Cuzco',
+    'Athènes', 'Pékin', 'Mexico', 'Saint-Malo', 'Bruges', 'Zanzibar (ville)', 'Oulan-Bator', 'Reykjavik', 'Ispahan',
+    'Lhassa', 'Strasbourg', 'Rio de Janeiro', 'Angkor', 'Florence', 'Dubrovnik', 'Valparaíso', 'Alexandrie', 'Tallinn',
+    'Carcassonne', 'Kairouan', 'Montréal', 'Nara', 'Lyon', 'Grenade (Espagne)', 'Saint-Louis (Sénégal)', 'Bergen (Norvège)',
+  ]
+
+  DESSINS.destination = (ctx, W, H, d) => {
+    verre(ctx, 4, 4, W - 8, H - 8, 28, { dense: true })
+    const m = 40
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.05}px ${SANS}`
+    T.capitales(ctx, 'La destination du jour', m, H * 0.1)
+    ctx.fillStyle = C.texte
+    ctx.font = `600 ${H * 0.085}px ${SERIF}`
+    let y = paragraphe(ctx, d.titre || d.nom || '', m, H * 0.22, W - 2 * m, H * 0.095, 2)
+    if (d.description) {
+      ctx.fillStyle = C.doux
+      ctx.font = `${H * 0.048}px ${SANS}`
+      y = paragraphe(ctx, d.description, m, y + H * 0.005, W - 2 * m, H * 0.06, 2)
+    }
+    ctx.fillStyle = C.clair
+    ctx.font = `${H * 0.052}px ${SERIF}`
+    paragraphe(ctx, d.texte || d.sous || 'Chargement…', m, y + H * 0.05, W - 2 * m, H * 0.068, 9)
+    if (d.texte) {
+      ctx.fillStyle = C.eteint
+      ctx.font = `${H * 0.038}px ${SANS}`
+      ctx.fillText('Wikipédia, CC BY-SA', m, H * 0.95)
+    }
+  }
+
+  async function chargerDestination(panneau, bouton) {
+    if (panneau.donnees.texte) return
+    const nom = panneau.donnees.nom
+    try {
+      const res = await fetch('https://fr.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(nom.replace(/ /g, '_')), { headers: { accept: 'application/json' } })
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      const p = await res.json()
+      const lien = p.content_urls && p.content_urls.desktop && p.content_urls.desktop.page
+      maj(panneau, { titre: p.title || nom, description: p.description || '', texte: p.extract || '', lien: lien || null })
+      const oui = !!lien
+      bouton.setAttribute('visible', oui)
+      bouton.dataset.clic = oui ? '1' : ''
+      rafraichirCliquables()
+    } catch (e) {
+      maj(panneau, { sous: 'La présentation ne répond pas pour l’instant.' })
+    }
   }
 
   function heureCourante() {
@@ -2713,9 +2917,11 @@
 
   // ---- Observatoire --------------------------------------------------------------
   //
-  // Des fenêtres sur le monde en direct. Une vidéo ne peut pas se projeter ici : le
-  // flux s'ouvre dans un onglet (on sort de la VR). Seules des sources publiques,
-  // officielles, qui proposent elles-mêmes la diffusion.
+  // Des fenêtres sur le monde en direct. Devant : la Terre maintenant (direct.js)
+  // et quatre vues en direct, des images publiques que la source renouvelle
+  // toutes les quelques minutes, relayées par /api/vue et peintes dans la scène :
+  // on les regarde sans quitter le casque. Sur les côtés : des flux vidéo, qui
+  // ne se projettent pas ici et s'ouvrent à côté.
 
   const CAMERAS = [
     { nom: 'La Terre vue de la Station spatiale', detail: 'Caméra HD externe de l’ISS, flux officiel de la NASA.', source: 'NASA', lien: 'https://www.youtube.com/watch?v=ROboUHfPUrU' },
@@ -2723,17 +2929,94 @@
     { nom: 'Les ports de Lorient et de Groix', detail: 'Plusieurs webcams de Bretagne Sud : ports, plage du Loch, rade.', source: 'Lorient Tourisme', lien: 'https://www.lorientbretagnesudtourisme.fr/fr/pratique/webcam/' },
     { nom: 'La nature en direct', detail: 'Faune et paysages du monde entier, réseau de caméras Explore.org.', source: 'Explore.org', lien: 'https://explore.org/livecams' },
   ]
+  const RAFRAICHIR_VUES = 5 * 60 * 1000
+
+  // Une vue en direct : l'image entière (jamais étirée ni rognée), puis son nom,
+  // sa source et l'heure de l'image.
+  DESSINS.vueDirect = (ctx, W, H, d) => {
+    verre(ctx, 4, 4, W - 8, H - 8, 24, { accent: C.cyan, dense: true })
+    const m = 22
+    const hautImage = H * 0.7
+    if (d.image) {
+      const r = Math.min((W - 2 * m) / d.image.width, (hautImage - m) / d.image.height)
+      const w = d.image.width * r
+      const h = d.image.height * r
+      ctx.save()
+      T.chemin(ctx, (W - w) / 2, m, w, h, 14); ctx.clip()
+      ctx.drawImage(d.image, (W - w) / 2, m, w, h)
+      ctx.restore()
+    } else {
+      ctx.fillStyle = C.doux
+      ctx.textAlign = 'center'
+      ctx.font = `${H * 0.06}px ${SANS}`
+      ctx.fillText(d.sous || 'Chargement de l’image…', W / 2, hautImage / 2)
+    }
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.045}px ${SANS}`
+    T.capitales(ctx, d.image ? '● En direct' + (d.heure ? ' · image de ' + d.heure : '') : '○ Vue en direct', m + 6, hautImage + H * 0.07)
+    ctx.fillStyle = C.texte
+    ctx.font = `600 ${H * 0.068}px ${SERIF}`
+    ctx.fillText(d.nom || '', m + 6, hautImage + H * 0.155)
+    ctx.fillStyle = C.cyan
+    ctx.font = `500 ${H * 0.048}px ${SANS}`
+    ctx.fillText((d.source || '') + '  ·  en savoir plus ▸', m + 6, hautImage + H * 0.24)
+  }
+
+  async function chargerVue(el) {
+    const v = el.donnees
+    try {
+      const res = await fetch('/api/vue?id=' + encodeURIComponent(v.id))
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      const date = res.headers.get('x-vue-date')
+      const url = URL.createObjectURL(await res.blob())
+      const img = new Image()
+      await new Promise((ok, ko) => { img.onload = ok; img.onerror = ko; img.src = url })
+      const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(date ? new Date(date) : new Date())
+      if (v.image && v.image.src) URL.revokeObjectURL(v.image.src)
+      maj(el, { image: img, heure, sous: '' })
+    } catch (e) {
+      // On garde la dernière image reçue ; sinon on le dit, sans alarme.
+      if (!v.image) maj(el, { sous: 'Cette vue ne répond pas pour l’instant.' })
+    }
+  }
 
   function construireObservatoire() {
     const s = nouvelleSalle('observatoire')
-    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; sur les côtés, des caméras à ouvrir à côté.' } })
+    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; autour, des vues en direct ; sur les côtés, des vidéos à ouvrir à côté.' } })
     // Au centre : la carte de la Terre en direct (jour et nuit, Station spatiale, séismes).
     if (window.DIRECT) window.DIRECT.carte(s, OUTILS, { position: '0 1.75 -2.7' })
+    // Les vues en direct, de part et d'autre de la carte. La liste vient du serveur.
+    const vues = []
+    fetch('/api/vue', { headers: { accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((liste) => {
+        liste.slice(0, 4).forEach((v, i) => {
+          const angle = [-68, -45, 45, 68][i]
+          const { position, rotation } = surCercle(angle, 3.4, 0)
+          const el = plaque(s, {
+            w: 1.25, h: 1.25, dessin: 'vueDirect',
+            position: `${position.x} 1.75 ${position.z}`, rotation: `0 ${rotation.y} 0`,
+            donnees: Object.assign({}, v), clic: () => ouvrirDehors(v.page, v.nom),
+          })
+          vues.push(el)
+          if (salleCourante === 'observatoire') chargerVue(el)
+        })
+        rafraichirCliquables()
+      })
+      .catch(() => { /* sans vues en direct, la salle garde la carte et les vidéos */ })
+    let minuterie = null
+    s.addEventListener('entree-salle', () => {
+      vues.forEach(chargerVue)
+      minuterie = setInterval(() => vues.forEach(chargerVue), RAFRAICHIR_VUES)
+    })
+    s.addEventListener('sortie-salle', () => { clearInterval(minuterie); minuterie = null })
+    // Les flux vidéo, plus loin sur les côtés.
     CAMERAS.forEach((c, i) => {
-      const angle = [-64, -40, 40, 64][i] ?? (i - (CAMERAS.length - 1) / 2) * 26
-      const { position, rotation } = surCercle(angle, 3.6, 0)
+      const angle = [-118, -94, 94, 118][i] ?? (i - (CAMERAS.length - 1) / 2) * 26
+      const { position, rotation } = surCercle(angle, 3.4, 0)
       plaque(s, {
-        w: 1.3, h: 0.9, dessin: 'camera',
+        w: 1.2, h: 0.83, dessin: 'camera',
         position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
         donnees: c, clic: () => ouvrirDehors(c.lien, c.nom),
       })
@@ -2886,7 +3169,9 @@
 
   // Les salles écrites dans leur propre fichier (frise.js…) se déclarent dans
   // window.HUB_SALLES ; le Hub les construit en leur passant ses outils.
-  const OUTILS = { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle, nouvelleSalle, allerA, rafraichirCliquables, ciel, ciels: CIELS }
+  // `savoirs` : la banque d'Apprendre et son historique, partagés (Repérage y note
+  // ses réponses ; un seul endroit écrit horizon-ouvert.apprendre.v1).
+  const OUTILS = { C, SANS, SERIF, DESSINS, rect, paragraphe, plaque, maj, surCercle, nouvelleSalle, allerA, rafraichirCliquables, ciel, ciels: CIELS, savoirs: { banque, noter, derniere, NOMS } }
 
   function demarrer() {
     scene.object3D.add(sphereCiel)

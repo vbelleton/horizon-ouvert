@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { choisir, lireFlux, texteBrut, videoDe, type Nouvelle } from '../../server/utils/flux'
+import { SOURCES, choisir, lireFlux, texteBrut, videoDe, type Nouvelle } from '../../server/utils/flux'
 
 const RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>franceinfo</title>
@@ -91,4 +91,33 @@ test('repère une vidéo annoncée par le flux, et seulement en https', () => {
   expect(videoDe('<enclosure url="https://i.fr/photo.jpg" type="image/jpeg"/>', 'https://a.fr')).toBeNull()
   expect(videoDe('<enclosure url="http://v.fr/a.mp4" type="video/mp4"/>', 'https://a.fr')).toBeNull()
   expect(videoDe('', 'https://www.youtube.com/watch?v=abc')).toBe('https://www.youtube.com/watch?v=abc')
+})
+
+test('un flux de chaîne YouTube donne des vidéos, avec leur description', () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <title>Science Étonnante</title>
+ <entry>
+  <id>yt:video:abc123</id>
+  <title>Pourquoi la Lune s&#39;éloigne de la Terre</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=abc123"/>
+  <published>2026-12-20T17:00:00+00:00</published>
+  <media:group>
+   <media:title>Pourquoi la Lune s'éloigne de la Terre</media:title>
+   <media:content url="https://www.youtube.com/v/abc123?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:description>Chaque année, la Lune s'éloigne de 3,8 cm.</media:description>
+  </media:group>
+ </entry>
+</feed>`
+  const [n] = lireFlux(xml, 'Science Étonnante')
+  expect(n!.titre).toBe('Pourquoi la Lune s\'éloigne de la Terre')
+  expect(n!.video).toBe('https://www.youtube.com/watch?v=abc123')
+  expect(n!.resume).toBe('Chaque année, la Lune s\'éloigne de 3,8 cm.')
+  expect(n!.publie).toBe('2026-12-20T17:00:00.000Z')
+})
+
+test('chaque rubrique a au moins deux sources', () => {
+  for (const r of ['france', 'monde', 'comprendre', 'regarder']) {
+    expect(SOURCES.filter((s) => s.rubrique === r).length).toBeGreaterThanOrEqual(2)
+  }
 })
