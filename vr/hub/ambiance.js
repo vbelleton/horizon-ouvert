@@ -24,6 +24,7 @@
     observatoire: 'nuit',
     actualites: 'matin',
     apprendre: 'feu',
+    reperage: 'feu',
     classe: 'piece',
     gare: 'gare',
     exercer: 'pluie',
