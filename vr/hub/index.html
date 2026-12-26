@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Le Hub · Horizon Ouvert</title>
-    <meta name="description" content="Le Hub d'Horizon Ouvert : une tour de contrôle calme, avec des portails vers les salles." />
+    <meta name="description" content="Le Hub d'Horizon Ouvert : des salles calmes pour s'informer, apprendre, pratiquer et discerner. Libre, sans compte." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- Installable comme une application : sur le Quest, le Hub devient une fenêtre
          parmi les autres, et les pages qu'il ouvre viennent dans des fenêtres à côté. -->
@@ -22,27 +22,97 @@
       @font-face { font-family: 'Comic Neue'; font-weight: 700; font-display: swap; src: url('/hub/polices/comic-neue-700.woff2') format('woff2'); }
       @font-face { font-family: 'Bangers'; font-weight: 400; font-display: swap; src: url('/hub/polices/bangers.woff2') format('woff2'); }
       html, body { margin: 0; height: 100%; background: #0B1020; }
-      #aide {
-        position: fixed; left: 16px; bottom: 16px; z-index: 10; max-width: 340px;
-        font: 14px/1.5 Inter, "SF Pro Text", -apple-system, system-ui, "Segoe UI", sans-serif; color: #C9D3E6;
-        background: rgba(18, 26, 50, 0.55); border: 1px solid rgba(234, 240, 250, 0.14); border-radius: 16px;
-        padding: 12px 14px; -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+      /* Les panneaux HTML par-dessus la scène : verre dépoli, comme dans le Hub. */
+      .verre {
+        font: 14px/1.5 Inter, "SF Pro Text", -apple-system, system-ui, "Segoe UI", sans-serif; color: #D5DDEC;
+        background: rgba(18, 26, 50, 0.72); border: 1px solid rgba(234, 240, 250, 0.16); border-radius: 16px;
+        -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
       }
-      #aide b { color: #FFD166; font-weight: 600; }
-      #aide { transition: opacity 1.2s ease; }
+      .verre b { color: #FFD166; font-weight: 600; }
+      .verre a { color: #4FD1FF; }
+      button.hub {
+        font: 500 14px/1 Inter, "SF Pro Text", -apple-system, system-ui, sans-serif; color: #EAF0FA; cursor: pointer;
+        background: rgba(18, 26, 50, 0.72); border: 1px solid rgba(79, 209, 255, 0.45); border-radius: 999px; padding: 10px 16px;
+        -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+      }
+      button.hub:hover { border-color: #4FD1FF; }
+      button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #FFD166; outline-offset: 2px; }
+      [hidden] { display: none !important; }
+
+      #barre { position: fixed; left: 16px; top: 16px; z-index: 12; display: flex; gap: 8px; align-items: center; }
+      #ou { font: 500 14px/1 Inter, "SF Pro Text", -apple-system, system-ui, sans-serif; color: #C9D3E6; padding-left: 6px; text-shadow: 0 1px 6px #0B1020; }
+
+      #menu {
+        position: fixed; left: 16px; top: 64px; bottom: 16px; z-index: 13; width: min(380px, calc(100vw - 32px));
+        overflow-y: auto; padding: 18px 20px; box-sizing: border-box;
+      }
+      #menu .tete { display: flex; justify-content: space-between; align-items: center; }
+      #menu h2 { margin: 0; font-size: 17px; font-weight: 600; color: #EAF0FA; }
+      #menu .apropos { color: #C9D3E6; margin: 10px 0 4px; }
+      #menu h3 { margin: 18px 0 6px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #FFD166; font-weight: 600; }
+      #menu ul { list-style: none; margin: 0; padding: 0; }
+      #menu li button {
+        display: block; width: 100%; text-align: left; cursor: pointer; padding: 8px 10px; margin: 2px 0; border-radius: 10px;
+        background: transparent; border: 1px solid transparent; color: #EAF0FA; font: 500 15px/1.3 Inter, "SF Pro Text", -apple-system, system-ui, sans-serif;
+      }
+      #menu li button:hover, #menu li button:focus-visible { background: rgba(79, 209, 255, 0.10); border-color: rgba(79, 209, 255, 0.35); }
+      #menu li button[aria-current="page"] { border-color: rgba(255, 209, 102, 0.5); }
+      #menu li small { display: block; color: #AEB9CD; font-weight: 400; font-size: 13px; }
+      #menu .pied { margin-top: 18px; color: #AEB9CD; font-size: 13px; }
+      .fermer {
+        background: none; border: 0; color: #C9D3E6; font-size: 22px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 8px;
+      }
+      .fermer:hover { color: #EAF0FA; }
+
+      #aide { position: fixed; left: 16px; bottom: 16px; z-index: 10; max-width: 320px; padding: 12px 40px 12px 14px; transition: opacity 1.2s ease; }
+      #aide .fermer { position: absolute; top: 6px; right: 6px; }
+      #aide details { margin-top: 6px; color: #C9D3E6; }
+      #aide summary { cursor: pointer; color: #4FD1FF; }
       #aide.discret { opacity: 0; pointer-events: none; }
+
+      #avis { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 14; padding: 10px 16px; max-width: min(520px, calc(100vw - 32px)); }
       .a-enter-vr-button { right: 16px; bottom: 16px; }
     </style>
   </head>
   <body>
-    <div id="aide">
-      <b>Le Hub</b> · Fais glisser pour regarder autour de toi, clique sur un portail pour entrer.
-      Sur le casque : bouton <b>VR</b> en bas à droite, puis vise avec la manette et appuie sur la gâchette.
-      Le panneau du hall et la toile de l’atelier se déplacent : clic maintenu et glisser (au casque, gâchette latérale).
-      Le son d’ambiance se coupe avec le bouton <b>Son</b> du hall, ou la touche <b>M</b>.
-      <span id="aide-fenetre"><br />Sur le Quest, sans le bouton VR, le Hub reste une fenêtre : les pages s’ouvrent dans des fenêtres à côté.
-      Pour l’avoir comme une application : menu <b>⋯</b> du navigateur, <b>Installer</b>.</span>
+    <!-- Hors du casque, tout se fait aussi sans la scène : une liste des activités,
+         atteignable au clavier, et un retour au Hub toujours visible (menu.js). -->
+    <nav id="barre" aria-label="Navigation du Hub">
+      <button type="button" class="hub" id="btn-hub" hidden>↩ Le Hub</button>
+      <button type="button" class="hub" id="btn-menu" aria-expanded="false" aria-controls="menu">☰ Activités</button>
+      <span id="ou" aria-live="polite"></span>
+    </nav>
+    <div id="menu" class="verre" role="dialog" aria-labelledby="menu-titre" hidden>
+      <div class="tete">
+        <h2 id="menu-titre">Toutes les activités</h2>
+        <button type="button" class="fermer" id="menu-fermer" aria-label="Fermer la liste">×</button>
+      </div>
+      <p class="apropos">
+        <b>Horizon Ouvert</b> est un compagnon de discernement : voir clairement, discerner sereinement, garder le cap.
+        Le Hub est libre, sans compte : ce que tu y fais reste dans ce navigateur, sur cet appareil, et rien n’est envoyé.
+      </p>
+      <div id="menu-familles"></div>
+      <p class="pied">
+        <a href="/">Qu’est-ce qu’Horizon Ouvert ?</a> ·
+        <a href="/app">Mon horizon</a> (avec un compte, pour retrouver ses notes partout) ·
+        <a href="#" id="menu-aide">Revoir l’aide</a>
+      </p>
     </div>
+    <div id="aide" class="verre" role="note" hidden>
+      <button type="button" class="fermer" id="aide-fermer" aria-label="Fermer l’aide">×</button>
+      <b>Bienvenue dans le Hub.</b> Fais glisser la souris, ou utilise les flèches ← →, pour regarder autour de toi.
+      Clique sur un cercle pour entrer dans une salle.
+      Le bouton <b>Activités</b>, en haut à gauche, les liste toutes et ramène au Hub.
+      <details>
+        <summary>Au casque VR</summary>
+        Bouton <b>VR</b> en bas à droite, puis vise avec la manette et appuie sur la gâchette.
+        Le panneau du hall et la toile de l’atelier se déplacent avec la gâchette latérale.
+        Le son se coupe avec le bouton <b>Son</b> du hall, ou la touche <b>M</b>.
+        <span id="aide-fenetre"><br />Sur le Quest, sans le bouton VR, le Hub reste une fenêtre : les pages s’ouvrent dans des fenêtres à côté.
+        Pour l’avoir comme une application : menu <b>⋯</b> du navigateur, <b>Installer</b>.</span>
+      </details>
+    </div>
+    <div id="avis" class="verre" role="status" aria-live="polite" hidden></div>
 
     <a-scene
       renderer="colorManagement: true; antialias: true; logarithmicDepthBuffer: false"
@@ -100,18 +170,6 @@
         if (astuce) astuce.innerHTML = '<br />Les pages s’ouvrent dans des fenêtres à côté du Hub.'
       }
     </script>
-    <script>
-      // L'aide sert au premier pas. Une fois qu'on a bougé ou cliqué, elle s'efface
-      // pour laisser toute la place à la scène (elle cachait le bouton Retour).
-      ;(function () {
-        const aide = document.getElementById('aide')
-        let prevu = 0
-        const effacer = () => {
-          if (prevu) return
-          prevu = setTimeout(() => aide.classList.add('discret'), 6000)
-        }
-        ;['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, effacer, { once: true, passive: true }))
-      })()
-    </script>
+    <script src="/hub/menu.js"></script>
   </body>
 </html>
