@@ -21,6 +21,7 @@
     carriere: 'piece',
     langues: 'terrasse',
     domaines: 'ruisseau',
+    sante: 'ruisseau',
     observatoire: 'nuit',
     actualites: 'matin',
     apprendre: 'feu',

@@ -555,6 +555,7 @@
   const PORTAILS = [
     { id: 'silence', nom: 'Silence', sous: 'Une minute sans rien faire', signe: '◯', actif: true, teinte: C.or },
     { id: 'domaines', nom: 'Les 7 domaines', sous: 'Se poser une question', signe: '✦', actif: true, teinte: C.or },
+    { id: 'sante', nom: 'Santé', sous: 'Dix secondes', signe: '♡', actif: true, teinte: C.or },
     { id: 'observatoire', nom: 'Observatoire', sous: 'Le monde en direct', signe: '◎', actif: true, teinte: C.cyan },
     { id: 'actualites', nom: 'Actualités', sous: 'Voir le monde', signe: '☼', actif: true, teinte: C.cyan },
     { id: 'apprendre', nom: 'Apprendre', sous: 'Faire le point', signe: 'α', actif: true, teinte: C.cyan },
@@ -593,7 +594,7 @@
     { nom: 'S’informer', ids: ['actualites', 'observatoire', 'gare'] },
     { nom: 'Apprendre', ids: ['reperage', 'apprendre', 'classe', 'frise', 'langues', 'udemy'] },
     { nom: 'Pratiquer', ids: ['exercer', 'entrainement', 'dessin', 'poum'] },
-    { nom: 'Discerner', ids: ['silence', 'domaines', 'carriere', 'cieux', 'site', 'patrimoine', 'cap'] },
+    { nom: 'Discerner', ids: ['silence', 'sante', 'domaines', 'carriere', 'cieux', 'site', 'patrimoine', 'cap'] },
   ]
 
   function rangerPortails() {
