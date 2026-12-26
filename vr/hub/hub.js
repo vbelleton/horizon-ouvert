@@ -2915,9 +2915,11 @@
 
   // ---- Observatoire --------------------------------------------------------------
   //
-  // Des fenêtres sur le monde en direct. Une vidéo ne peut pas se projeter ici : le
-  // flux s'ouvre dans un onglet (on sort de la VR). Seules des sources publiques,
-  // officielles, qui proposent elles-mêmes la diffusion.
+  // Des fenêtres sur le monde en direct. Devant : la Terre maintenant (direct.js)
+  // et quatre vues en direct, des images publiques que la source renouvelle
+  // toutes les quelques minutes, relayées par /api/vue et peintes dans la scène :
+  // on les regarde sans quitter le casque. Sur les côtés : des flux vidéo, qui
+  // ne se projettent pas ici et s'ouvrent à côté.
 
   const CAMERAS = [
     { nom: 'La Terre vue de la Station spatiale', detail: 'Caméra HD externe de l’ISS, flux officiel de la NASA.', source: 'NASA', lien: 'https://www.youtube.com/watch?v=ROboUHfPUrU' },
@@ -2925,17 +2927,94 @@
     { nom: 'Les ports de Lorient et de Groix', detail: 'Plusieurs webcams de Bretagne Sud : ports, plage du Loch, rade.', source: 'Lorient Tourisme', lien: 'https://www.lorientbretagnesudtourisme.fr/fr/pratique/webcam/' },
     { nom: 'La nature en direct', detail: 'Faune et paysages du monde entier, réseau de caméras Explore.org.', source: 'Explore.org', lien: 'https://explore.org/livecams' },
   ]
+  const RAFRAICHIR_VUES = 5 * 60 * 1000
+
+  // Une vue en direct : l'image entière (jamais étirée ni rognée), puis son nom,
+  // sa source et l'heure de l'image.
+  DESSINS.vueDirect = (ctx, W, H, d) => {
+    verre(ctx, 4, 4, W - 8, H - 8, 24, { accent: C.cyan, dense: true })
+    const m = 22
+    const hautImage = H * 0.7
+    if (d.image) {
+      const r = Math.min((W - 2 * m) / d.image.width, (hautImage - m) / d.image.height)
+      const w = d.image.width * r
+      const h = d.image.height * r
+      ctx.save()
+      T.chemin(ctx, (W - w) / 2, m, w, h, 14); ctx.clip()
+      ctx.drawImage(d.image, (W - w) / 2, m, w, h)
+      ctx.restore()
+    } else {
+      ctx.fillStyle = C.doux
+      ctx.textAlign = 'center'
+      ctx.font = `${H * 0.06}px ${SANS}`
+      ctx.fillText(d.sous || 'Chargement de l’image…', W / 2, hautImage / 2)
+    }
+    ctx.textAlign = 'left'
+    ctx.fillStyle = C.or
+    ctx.font = `600 ${H * 0.045}px ${SANS}`
+    T.capitales(ctx, d.image ? '● En direct' + (d.heure ? ' · image de ' + d.heure : '') : '○ Vue en direct', m + 6, hautImage + H * 0.07)
+    ctx.fillStyle = C.texte
+    ctx.font = `600 ${H * 0.068}px ${SERIF}`
+    ctx.fillText(d.nom || '', m + 6, hautImage + H * 0.155)
+    ctx.fillStyle = C.cyan
+    ctx.font = `500 ${H * 0.048}px ${SANS}`
+    ctx.fillText((d.source || '') + '  ·  en savoir plus ▸', m + 6, hautImage + H * 0.24)
+  }
+
+  async function chargerVue(el) {
+    const v = el.donnees
+    try {
+      const res = await fetch('/api/vue?id=' + encodeURIComponent(v.id))
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      const date = res.headers.get('x-vue-date')
+      const url = URL.createObjectURL(await res.blob())
+      const img = new Image()
+      await new Promise((ok, ko) => { img.onload = ok; img.onerror = ko; img.src = url })
+      const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(date ? new Date(date) : new Date())
+      if (v.image && v.image.src) URL.revokeObjectURL(v.image.src)
+      maj(el, { image: img, heure, sous: '' })
+    } catch (e) {
+      // On garde la dernière image reçue ; sinon on le dit, sans alarme.
+      if (!v.image) maj(el, { sous: 'Cette vue ne répond pas pour l’instant.' })
+    }
+  }
 
   function construireObservatoire() {
     const s = nouvelleSalle('observatoire')
-    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; sur les côtés, des caméras à ouvrir à côté.' } })
+    plaque(s, { w: 3.0, h: 0.7, dessin: 'texte', position: '0 3.0 -3.2', donnees: { titre: 'Observatoire', texte: 'Le monde en direct. Au centre, la Terre maintenant ; autour, des vues en direct ; sur les côtés, des vidéos à ouvrir à côté.' } })
     // Au centre : la carte de la Terre en direct (jour et nuit, Station spatiale, séismes).
     if (window.DIRECT) window.DIRECT.carte(s, OUTILS, { position: '0 1.75 -2.7' })
+    // Les vues en direct, de part et d'autre de la carte. La liste vient du serveur.
+    const vues = []
+    fetch('/api/vue', { headers: { accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((liste) => {
+        liste.slice(0, 4).forEach((v, i) => {
+          const angle = [-68, -45, 45, 68][i]
+          const { position, rotation } = surCercle(angle, 3.4, 0)
+          const el = plaque(s, {
+            w: 1.25, h: 1.25, dessin: 'vueDirect',
+            position: `${position.x} 1.75 ${position.z}`, rotation: `0 ${rotation.y} 0`,
+            donnees: Object.assign({}, v), clic: () => ouvrirDehors(v.page, v.nom),
+          })
+          vues.push(el)
+          if (salleCourante === 'observatoire') chargerVue(el)
+        })
+        rafraichirCliquables()
+      })
+      .catch(() => { /* sans vues en direct, la salle garde la carte et les vidéos */ })
+    let minuterie = null
+    s.addEventListener('entree-salle', () => {
+      vues.forEach(chargerVue)
+      minuterie = setInterval(() => vues.forEach(chargerVue), RAFRAICHIR_VUES)
+    })
+    s.addEventListener('sortie-salle', () => { clearInterval(minuterie); minuterie = null })
+    // Les flux vidéo, plus loin sur les côtés.
     CAMERAS.forEach((c, i) => {
-      const angle = [-64, -40, 40, 64][i] ?? (i - (CAMERAS.length - 1) / 2) * 26
-      const { position, rotation } = surCercle(angle, 3.6, 0)
+      const angle = [-118, -94, 94, 118][i] ?? (i - (CAMERAS.length - 1) / 2) * 26
+      const { position, rotation } = surCercle(angle, 3.4, 0)
       plaque(s, {
-        w: 1.3, h: 0.9, dessin: 'camera',
+        w: 1.2, h: 0.83, dessin: 'camera',
         position: `${position.x} 1.7 ${position.z}`, rotation: `0 ${rotation.y} 0`,
         donnees: c, clic: () => ouvrirDehors(c.lien, c.nom),
       })
